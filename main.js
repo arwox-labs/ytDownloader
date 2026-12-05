@@ -240,7 +240,7 @@ function createWindow() {
 function getFloatingDropSettings() {
 	const settings = appState.config.floatingDrop;
 	return {
-		enabled: settings?.enabled === true,
+		enabled: settings?.enabled !== false,
 		autoStart: settings?.autoStart === true,
 		opacity: Number.isFinite(settings?.opacity) ? Math.min(1, Math.max(0.25, settings.opacity)) : 0.9,
 	};

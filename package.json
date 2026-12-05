@@ -14,6 +14,8 @@
 		"dist": "electron-builder",
 		"debug": "electron --inspect=5858 .",
 		"windows": "electron-builder -w",
+		"portable": "electron-builder -w portable",
+		"portable:dir": "electron-builder -w --dir",
 		"appx-test": "powershell -ExecutionPolicy Bypass -File ./test-appx.ps1",
 		"linux": "electron-builder -l",
 		"mac": "electron-builder -m",
@@ -124,9 +126,13 @@
 			"target": [
 				"nsis",
 				"msi",
-				"zip"
+				"zip",
+				"portable"
 			],
 			"artifactName": "${productName}_Win.${ext}"
+		},
+		"portable": {
+			"artifactName": "${productName}_Portable.${ext}"
 		},
 		"nsis": {
 			"allowToChangeInstallationDirectory": true,
