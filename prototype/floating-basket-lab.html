@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Лаборатория корзины</title>
+	<style>
+		:root {
+			color-scheme: dark;
+			font: 14px/1.45 system-ui, sans-serif;
+			color: #edf2fb;
+			background: #10131d;
+			--muted: #a4afc2;
+			--edge: #333c50;
+			--mint: #78ebba;
+			--panel: #181e2a;
+		}
+		*, *::before, *::after { box-sizing: border-box; }
+		body { margin: 0; min-width: 240px; }
+		button, input { font: inherit; }
+		button {
+			cursor: pointer;
+			color: inherit;
+			background: #222a3a;
+			border: 1px solid var(--edge);
+			border-radius: 10px;
+			padding: 8px 11px;
+			transition: background-color 150ms, border-color 150ms, color 150ms;
+		}
+		button:hover:not(:disabled) { background: #303b50; }
+		button:disabled { opacity: .48; cursor: default; }
+		button:focus-visible, input:focus-visible, pre:focus-visible, [tabindex]:focus-visible {
+			outline: 2px solid var(--mint);
+			outline-offset: 3px;
+		}
+		button[aria-pressed="true"] { border-color: var(--mint); background: #233b3a; color: #b6f8da; }
+		.layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); min-height: 100vh; }
+		.controls { padding: 23px 20px; border-right: 1px solid var(--edge); background: #151a25; }
+		h1 { margin: 0 0 22px; font-size: 23px; letter-spacing: -.035em; }
+		h2, legend, .range-heading { font-size: 13px; font-weight: 650; }
+		h2 { margin: 0; }
+		fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 17px; }
+		legend { padding: 0; margin-bottom: 7px; }
+		.choice-row, .variant-grid, .actions { display: grid; gap: 7px; }
+		.choice-row, .actions { grid-auto-flow: column; grid-auto-columns: 1fr; }
+		.variant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.variant-grid button { display: flex; align-items: center; gap: 8px; text-align: left; }
+		.thumb { width: 29px; height: 23px; flex: none; color: var(--mint); }
+		.accent-button { display: flex; min-width: 0; align-items: center; justify-content: center; gap: 4px; padding-inline: 3px; font-size: 12px; }
+		.swatch { width: 9px; height: 9px; background: var(--swatch); border-radius: 50%; flex: none; }
+		.range-heading { display: flex; justify-content: space-between; gap: 8px; }
+		output { color: var(--mint); font-variant-numeric: tabular-nums; }
+		input[type="range"] { display: block; width: 100%; margin: 9px 0 17px; accent-color: var(--mint); cursor: pointer; }
+		.actions { margin-bottom: 16px; }
+		.primary { background: #a2edca; color: #122a22; border-color: #a2edca; font-weight: 700; }
+		.primary:hover:not(:disabled) { background: #c1f8df; }
+		.config { border: 1px solid var(--edge); border-radius: 12px; padding: 12px; background: var(--panel); }
+		.config pre { margin: 8px 0 11px; color: #b6d8ff; font: 12px/1.45 ui-monospace, monospace; overflow: auto; }
+		.config button { width: 100%; }
+		.feedback { display: block; min-height: 1.4em; margin-top: 5px; color: #c7d2e4; font-size: 11px; }
+		.feedback:empty { display: none; }
+
+		.desktop {
+			--accent: #78ebba;
+			--basket-opacity: .92;
+			position: relative;
+			isolation: isolate;
+			overflow: hidden;
+			min-height: 500px;
+			background:
+				radial-gradient(ellipse at 82% 24%, #477f96 0, transparent 56%),
+				radial-gradient(ellipse at 14% 88%, #554491 0, transparent 55%),
+				linear-gradient(140deg, #263a63, #1d234a 62%, #24264c);
+		}
+		.mock-browser {
+			position: absolute;
+			top: 24%;
+			left: 11%;
+			width: 70%;
+			max-width: 680px;
+			border: 1px solid #6d7f9e;
+			border-radius: 14px;
+			overflow: hidden;
+			background: #171f33;
+			box-shadow: 0 24px 58px #11142e8c;
+		}
+		.mock-toolbar { display: flex; gap: 6px; align-items: center; padding: 12px 14px; background: #232e46; border-bottom: 1px solid #3c4a66; }
+		.mock-toolbar i { width: 7px; height: 7px; border-radius: 50%; background: #7585a5; flex: none; }
+		.mock-toolbar i:first-child { background: #d78a9e; }
+		.mock-toolbar i:nth-child(2) { background: #e2bd82; }
+		.mock-toolbar i:nth-child(3) { background: #82c8b3; }
+		.mock-address { min-width: 0; width: 54%; height: 16px; margin-left: 9px; border-radius: 6px; background: #141c2f; }
+		.mock-content { padding: clamp(16px, 4vw, 46px); min-height: 182px; }
+		.mock-content h2 { font-size: clamp(18px, 3vw, 28px); letter-spacing: -.025em; }
+		.mock-content p { margin: 7px 0 0; color: #bac6db; }
+		.basket {
+			position: absolute;
+			z-index: 2;
+			padding: 0;
+			isolation: isolate;
+			cursor: pointer;
+			user-select: none;
+			border-radius: 12px;
+			color: #f1f8ff;
+			box-shadow: 0 8px 23px #090e23aa;
+		}
+		.basket::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: rgb(17 24 39 / var(--basket-opacity)); transition: background-color 150ms; }
+		.basket[data-hover] { box-shadow: 0 0 0 2px var(--accent), 0 8px 23px #090e23aa; }
+		.basket[data-moving] { cursor: grabbing; }
+		.grip {
+			position: absolute;
+			z-index: 1;
+			top: 0;
+			left: 50%;
+			display: grid;
+			place-items: center;
+			width: 42px;
+			height: 16px;
+			transform: translateX(-50%);
+			touch-action: none;
+			cursor: grab;
+		}
+		.grip::before { content: ""; width: 20px; height: 4px; border-radius: 4px; background: #a9b5cb; }
+		.grip:active { cursor: grabbing; }
+		.no-drag { -webkit-app-region: no-drag; }
+		.basket-art { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--accent); pointer-events: none; }
+		.track, .fill { fill: none; stroke-width: 3; stroke-linecap: round; }
+		.track { stroke: #53617b; }
+		.fill { stroke: currentColor; stroke-dasharray: 100; stroke-dashoffset: var(--remaining, 100); }
+		.fill[data-empty] { visibility: hidden; }
+		.stack-detail { fill: none; stroke: #596780; stroke-width: 1.2; }
+		.readout {
+			position: absolute;
+			inset: 0;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 1px;
+			padding-top: 5px;
+			line-height: 1;
+			pointer-events: none;
+			font-variant-numeric: tabular-nums;
+		}
+		.basket[data-variant="stack"] .readout { padding-right: 9%; }
+		.metric { font-size: calc(20px * var(--scale)); font-weight: 750; }
+		.basket[data-mode="immediate"] .metric { font-size: calc(17px * var(--scale)); }
+		.speed { font-size: calc(9px * var(--scale)); color: #c6d3e8; }
+		.state-icon { position: absolute; top: 50%; width: 16px; height: 16px; transform: translateY(-38%); pointer-events: none; }
+		.state-icon[data-state="loading"] { left: 8%; color: var(--accent); width: 13px; }
+		.state-icon[data-state="accepted"], .state-icon[data-state="duplicate"], .state-icon[data-state="error"] { top: 30%; right: 7%; }
+		.basket[data-variant="stack"] .state-icon { right: 12%; }
+		.state-icon[data-state="done"] { top: auto; bottom: 11%; right: 8%; transform: none; }
+		.basket[data-variant="stack"] .state-icon[data-state="done"] { right: 12%; }
+		.basket[data-mode="immediate"] .state-icon[data-state="done"] { inset: 50% auto auto 50%; transform: translate(-50%, -39%); width: 27px; height: 27px; }
+		.badge { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border: 1px solid #151d2b; border-radius: 50%; background: var(--accent); pointer-events: none; }
+
+		.multiple {
+			position: absolute;
+			z-index: 3;
+			width: min(292px, calc(100% - 16px));
+			max-height: calc(100% - 16px);
+			overflow: auto;
+			padding: 12px;
+			border: 1px solid #586783;
+			border-radius: 12px;
+			background: #191f2e;
+			box-shadow: 0 12px 30px #090d206e;
+		}
+		.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+		.panel-heading button { padding: 2px 9px; font-size: 17px; line-height: 1.2; }
+		.items { list-style: none; padding: 0; max-height: 12em; overflow-y: auto; margin: 8px 0; }
+		.items li { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--edge); }
+		.item-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+		.item-status, .empty { color: var(--muted); font-size: 12px; }
+		.panel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+		.panel-actions button { padding: 5px 8px; font-size: 12px; }
+		[hidden] { display: none !important; }
+		@media (max-width: 680px) {
+			.layout { grid-template-columns: minmax(0, 1fr); }
+			.controls { border-right: 0; border-bottom: 1px solid var(--edge); }
+			.desktop { min-height: 440px; }
+			.mock-browser { left: 8%; width: 80%; }
+		}
+		@media (max-width: 310px) {
+			.accent-button { flex-wrap: wrap; overflow-wrap: anywhere; }
+		}
+	</style>
+</head>
+<body>
+	<main class="layout">
+		<aside class="controls" aria-label="Настройки корзины">
+			<h1>Лаборатория корзины</h1>
+			<fieldset>
+				<legend>Режим</legend>
+				<div class="choice-row">
+					<button type="button" data-setting="mode" data-value="collect">Сбор</button>
+					<button type="button" data-setting="mode" data-value="immediate">Сразу</button>
+				</div>
+			</fieldset>
+			<fieldset>
+				<legend>Вариант</legend>
+				<div class="variant-grid">
+					<button type="button" data-setting="variant" data-value="ring"><svg class="thumb" viewBox="0 0 30 24" aria-hidden="true"><rect x="1" y="2" width="28" height="20" rx="5" fill="none" stroke="#66758c"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Кольцо</button>
+					<button type="button" data-setting="variant" data-value="bar"><svg class="thumb" viewBox="0 0 30 24" aria-hidden="true"><rect x="1" y="2" width="28" height="20" rx="5" fill="none" stroke="#66758c"/><path d="M6 17h18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Шкала</button>
+					<button type="button" data-setting="variant" data-value="stack"><svg class="thumb" viewBox="0 0 30 24" aria-hidden="true"><rect x="2" y="6" width="26" height="16" rx="4" fill="none" stroke="#66758c"/><rect x="5" y="2" width="20" height="16" rx="4" fill="#222a3a" stroke="#66758c"/><path d="M21 6v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Стопка</button>
+					<button type="button" data-setting="variant" data-value="perimeter"><svg class="thumb" viewBox="0 0 30 24" aria-hidden="true"><rect x="1" y="2" width="28" height="20" rx="5" fill="none" stroke="#66758c"/><rect x="4" y="5" width="22" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="14 5"/></svg>Контур</button>
+				</div>
+			</fieldset>
+			<fieldset>
+				<legend>Масштаб</legend>
+				<div class="choice-row">
+					<button type="button" data-setting="scale" data-value="0.9">0.9</button>
+					<button type="button" data-setting="scale" data-value="1">1.0</button>
+					<button type="button" data-setting="scale" data-value="1.1">1.1</button>
+				</div>
+			</fieldset>
+			<fieldset>
+				<legend>Акцент</legend>
+				<div class="choice-row">
+					<button type="button" class="accent-button" data-setting="accent" data-value="mint"><span class="swatch" style="--swatch: #78ebba"></span>Мятный</button>
+					<button type="button" class="accent-button" data-setting="accent" data-value="cyan"><span class="swatch" style="--swatch: #7ce5ff"></span>Циан</button>
+					<button type="button" class="accent-button" data-setting="accent" data-value="violet"><span class="swatch" style="--swatch: #c8a9ff"></span>Фиолетовый</button>
+				</div>
+			</fieldset>
+			<div class="range-heading">
+				<label for="opacity">Прозрачность фона</label>
+				<output for="opacity" id="opacity-value"></output>
+			</div>
+			<input id="opacity" type="range" min="65" max="100" step="1" value="92">
+			<div class="actions">
+				<button type="button" class="primary" id="simulate">Сымитировать загрузку</button>
+				<button type="button" id="clear">Очистить</button>
+			</div>
+			<section class="config" aria-labelledby="config-heading">
+				<h2 id="config-heading">Конфиг</h2>
+				<pre id="config" tabindex="0"></pre>
+				<button type="button" id="copy">Скопировать конфиг</button>
+				<small class="feedback" id="copy-feedback" role="status"></small>
+			</section>
+		</aside>
+
+		<section class="desktop" id="desktop" aria-label="Рабочий стол">
+			<div class="mock-browser" aria-hidden="true">
+				<div class="mock-toolbar"><i></i><i></i><i></i><span class="mock-address"></span></div>
+				<div class="mock-content">
+					<h2>Окно браузера</h2>
+					<p>Перетащите ссылку из браузера на корзину.</p>
+				</div>
+			</div>
+			<div class="basket" id="basket" role="button" tabindex="0" aria-label="Корзина" aria-controls="multiple" aria-expanded="false">
+				<svg class="basket-art no-drag" id="basket-art" aria-hidden="true">
+					<path class="stack-detail" id="stack-detail"></path>
+					<path class="track" id="track"></path>
+					<path class="fill" id="fill" pathLength="100" data-empty=""></path>
+				</svg>
+				<div class="readout no-drag" aria-hidden="true">
+					<span class="metric" id="metric">0</span>
+					<span class="speed" id="speed" hidden></span>
+				</div>
+				<svg class="state-icon no-drag" id="state-icon" viewBox="0 0 24 24" aria-hidden="true" hidden></svg>
+				<span class="badge no-drag" id="badge" aria-hidden="true" hidden></span>
+				<span class="grip no-drag" id="grip" aria-hidden="true"></span>
+			</div>
+			<section class="multiple" id="multiple" aria-labelledby="multiple-heading" hidden>
+				<div class="panel-heading">
+					<h2 id="multiple-heading">Multiple</h2>
+					<button type="button" id="close-panel" aria-label="Закрыть панель">×</button>
+				</div>
+				<p class="empty" id="empty">Ссылок пока нет</p>
+				<ul class="items" id="items" hidden></ul>
+				<div class="panel-actions">
+					<button type="button" class="primary" id="start">Старт</button>
+					<button type="button" id="clear-panel">Очистить</button>
+					<button type="button" id="paste">Вставить из буфера</button>
+				</div>
+				<small class="feedback" id="paste-feedback" role="status"></small>
+			</section>
+		</section>
+	</main>
+	<script>
+		"use strict";
+
+		const settings = { variant: "ring", scale: 1, accent: "mint", opacity: 0.92, mode: "collect" };
+		const variants = {
+			ring: { width: 100, height: 64, path: "M50 15a22 22 0 1 1 0 44a22 22 0 1 1 0-44" },
+			bar: { width: 108, height: 64, path: "M12 54H96" },
+			stack: {
+				width: 104, height: 66, path: "M90 20V46",
+				detail: "M9 49V20q0-6 6-6h73q10 0 10 8v22q0 8-8 8H19q-6 0-6 5M19 57h70q9 0 9-7"
+			},
+			perimeter: {
+				width: 106, height: 64,
+				path: "M53 5H91Q101 5 101 15V49Q101 59 91 59H15Q5 59 5 49V15Q5 5 15 5Z"
+			}
+		};
+		const accents = { mint: "#78ebba", cyan: "#7ce5ff", violet: "#c8a9ff" };
+		const noticeDurations = { accepted: 900, duplicate: 1200, error: 1500 };
+		const icons = {
+			accepted: '<circle cx="12" cy="12" r="9" fill="#182c29" stroke="#87f0b5" stroke-width="2"/><path d="M12 7v10M7 12h10" stroke="#87f0b5" stroke-width="2" stroke-linecap="round"/>',
+			duplicate: '<rect x="4" y="4" width="11" height="11" rx="1" fill="#302519" stroke="#ffc46c" stroke-width="2"/><rect x="9" y="9" width="11" height="11" rx="1" fill="#3c2a15" stroke="#ffc46c" stroke-width="2"/>',
+			error: '<path d="M12 3 22 20H2Z" fill="#47252f" stroke="#ff989f" stroke-width="2" stroke-linejoin="round"/><path d="m10 11 4 5m0-5-4 5" stroke="#ffd0d2" stroke-width="2" stroke-linecap="round"/>',
+			loading: '<path d="M12 4v13m-5-5 5 5 5-5M6 21h12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+			done: '<circle cx="12" cy="12" r="10" fill="#87f0b5"/><path d="m7 12 3.5 3.5L17 9" fill="none" stroke="#10291f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+		};
+
+		const get = (id) => document.getElementById(id);
+		const desktop = get("desktop");
+		const basket = get("basket");
+		const grip = get("grip");
+		const multiple = get("multiple");
+		const items = get("items");
+		const stateIcon = get("state-icon");
+		const metric = get("metric");
+		const speed = get("speed");
+		const fill = get("fill");
+		const badge = get("badge");
+		const config = get("config");
+		const opacity = get("opacity");
+		const startButton = get("start");
+		const choiceButtons = document.querySelectorAll("[data-setting]");
+		const entries = [];
+		const knownUrls = new Set();
+		let position = null;
+		let drag = null;
+		let notice = "";
+		let noticeTimer = 0;
+		let animation = 0;
+		let batch = [];
+		let demoNumber = 0;
+
+		function clamp(value, lower, upper) {
+			return Math.max(lower, Math.min(value, upper));
+		}
+
+		function positionPanel() {
+			if (multiple.hidden) return;
+			const margin = 8;
+			const gap = 10;
+			const right = position.x + basket.offsetWidth + gap;
+			const left = position.x - multiple.offsetWidth - gap;
+			const below = position.y + basket.offsetHeight + gap;
+			const above = position.y - multiple.offsetHeight - gap;
+			const bounds = desktop.getBoundingClientRect();
+			const panel = multiple.getBoundingClientRect();
+			const limitX = bounds.width - panel.width - margin;
+			const limitY = bounds.height - panel.height - margin;
+			const fitsBeside = right <= limitX || left >= margin;
+			const x = right <= limitX ? right : left >= margin ? left : position.x;
+			const y = fitsBeside ? position.y : below <= limitY ? below : above;
+			multiple.style.left = `${clamp(x, margin, limitX)}px`;
+			multiple.style.top = `${clamp(y, margin, limitY)}px`;
+		}
+
+		function placeBasket(x, y) {
+			const bounds = desktop.getBoundingClientRect();
+			position = {
+				x: clamp(x, 0, Math.floor(bounds.width - basket.offsetWidth)),
+				y: clamp(y, 0, Math.floor(bounds.height - basket.offsetHeight))
+			};
+			basket.style.left = `${position.x}px`;
+			basket.style.top = `${position.y}px`;
+			positionPanel();
+		}
+
+		function renderSettings() {
+			const variant = variants[settings.variant];
+			basket.dataset.variant = settings.variant;
+			basket.dataset.mode = settings.mode;
+			basket.style.setProperty("--scale", settings.scale);
+			basket.style.width = `${Math.round(variant.width * settings.scale)}px`;
+			basket.style.height = `${Math.round(variant.height * settings.scale)}px`;
+			desktop.style.setProperty("--accent", accents[settings.accent]);
+			desktop.style.setProperty("--basket-opacity", settings.opacity);
+			get("basket-art").setAttribute("viewBox", `0 0 ${variant.width} ${variant.height}`);
+			get("track").setAttribute("d", variant.path);
+			fill.setAttribute("d", variant.path);
+			get("stack-detail").setAttribute("d", variant.detail || "");
+			get("opacity-value").textContent = `${Math.round(settings.opacity * 100)} %`;
+			for (const button of choiceButtons) {
+				button.setAttribute("aria-pressed", String(settings[button.dataset.setting]) === button.dataset.value);
+			}
+			config.textContent = JSON.stringify(settings, null, 2);
+			get("copy-feedback").textContent = "";
+			if (settings.mode === "immediate") setPanel(false);
+			placeBasket(position?.x ?? desktop.clientWidth * 0.68, position?.y ?? desktop.clientHeight * 0.49);
+			renderDownloads();
+		}
+
+		function setText(element, value) {
+			if (element.textContent !== value) element.textContent = value;
+		}
+
+		function formatSpeed(value) {
+			return value >= 1000 ? `${(value / 1000).toFixed(1)}M` : `${Math.round(value)}k`;
+		}
+
+		function renderDownloads() {
+			const collecting = settings.mode === "collect";
+			const immediate = entries.filter((entry) => entry.mode === "immediate");
+			const current = immediate.findLast((entry) => entry.state === "running") || immediate.at(-1);
+			const running = collecting ? entries.some((entry) => entry.state === "running") : current?.state === "running";
+			const done = collecting ? entries.length > 0 && entries.every((entry) => entry.state === "done") : current?.state === "done";
+			const progress = collecting
+				? entries.reduce((sum, entry) => sum + entry.progress, 0) / (entries.length || 1)
+				: current?.progress || 0;
+			const state = notice || (running ? "loading" : done ? "done" : "");
+			if (stateIcon.dataset.state !== state) {
+				stateIcon.dataset.state = state;
+				stateIcon.innerHTML = icons[state] || "";
+				stateIcon.hidden = !state;
+			}
+			fill.style.setProperty("--remaining", 100 - progress);
+			fill.toggleAttribute("data-empty", progress === 0);
+			metric.hidden = !collecting && done && state === "done";
+			setText(metric, collecting ? String(entries.length) : `${Math.floor(progress)}%`);
+			speed.hidden = collecting || !running;
+			setText(speed, speed.hidden ? "" : formatSpeed(current.speed));
+			badge.hidden = collecting || entries.length === 0;
+			badge.title = `Принято ссылок: ${entries.length}`;
+			basket.setAttribute("aria-label", collecting
+				? `Корзина. Собрано ссылок: ${entries.length}`
+				: `Корзина. Принято ссылок: ${entries.length}`);
+			startButton.disabled = batch.length > 0 || !entries.some((entry) => entry.state === "waiting");
+			if (!multiple.hidden) renderList();
+		}
+
+		function renderList() {
+			get("empty").hidden = entries.length > 0;
+			items.hidden = entries.length === 0;
+			for (const entry of entries) {
+				const status = entry.state === "waiting" ? "Ожидает" : entry.state === "done" ? "Готово"
+					: `${Math.floor(entry.progress)}% · ${formatSpeed(entry.speed)}`;
+				setText(entry.status, status);
+			}
+		}
+
+		function setPanel(open) {
+			multiple.hidden = !open;
+			basket.setAttribute("aria-expanded", String(open));
+			if (open) {
+				renderList();
+				positionPanel();
+			}
+		}
+
+		function showNotice(state) {
+			clearTimeout(noticeTimer);
+			notice = state;
+			noticeTimer = setTimeout(() => {
+				notice = "";
+				renderDownloads();
+			}, noticeDurations[state]);
+			renderDownloads();
+		}
+
+		function parseUrl(value) {
+			try {
+				const url = new URL(value.trim());
+				return /^ht{2}ps?:$/.test(url.protocol) && url.hostname ? url.href : null;
+			} catch {
+				return null;
+			}
+		}
+
+		function extractUrls(value, uriList) {
+			if (uriList) {
+				return value.split(/\r?\n/).filter((line) => !line.trimStart().startsWith("#")).map(parseUrl).filter(Boolean);
+			}
+			return [...value.matchAll(/ht{2}ps?:\/\/[^\s<>"']+/gi)].map(([part]) => parseUrl(part)).filter(Boolean);
+		}
+
+		function addEntry(url, demo = false) {
+			const row = document.createElement("li");
+			const label = document.createElement("span");
+			const status = document.createElement("span");
+			label.className = "item-url";
+			status.className = "item-status";
+			label.textContent = url.length > 40 ? `${url.slice(0, 39)}…` : url;
+			label.title = url;
+			row.append(label, status);
+			items.append(row);
+			const entry = { mode: settings.mode, state: "waiting", progress: 0, status };
+			entries.push(entry);
+			if (!demo) knownUrls.add(url);
+			if (settings.mode === "immediate") beginDownload(entry);
+		}
+
+		function receiveUrls(urls) {
+			let accepted = false;
+			for (const url of urls) {
+				if (knownUrls.has(url)) continue;
+				addEntry(url);
+				accepted = true;
+			}
+			showNotice(accepted ? "accepted" : urls.length ? "duplicate" : "error");
+		}
+
+		function beginDownload(entry) {
+			entry.state = "running";
+			entry.started = performance.now();
+			entry.duration = 2000 + Math.random() * 2000;
+			entry.speed = 450 + Math.random() * 3000;
+			if (!animation) animation = requestAnimationFrame(animate);
+		}
+
+		function startBatch() {
+			if (batch.length > 0) return;
+			batch = entries.filter((entry) => entry.state === "waiting");
+			if (batch.length > 0) beginDownload(batch[0]);
+			renderDownloads();
+		}
+
+		function animate(now) {
+			animation = 0;
+			for (const entry of entries) {
+				if (entry.state !== "running") continue;
+				entry.progress = clamp((now - entry.started) / entry.duration * 100, 0, 100);
+				if (entry.progress < 100) continue;
+				entry.state = "done";
+				if (entry === batch[0]) {
+					batch.shift();
+					if (batch.length > 0) beginDownload(batch[0]);
+				}
+			}
+			renderDownloads();
+			if (!animation && entries.some((entry) => entry.state === "running")) animation = requestAnimationFrame(animate);
+		}
+
+		function clearDownloads() {
+			cancelAnimationFrame(animation);
+			clearTimeout(noticeTimer);
+			animation = 0;
+			notice = "";
+			batch = [];
+			entries.length = 0;
+			knownUrls.clear();
+			items.replaceChildren();
+			get("paste-feedback").textContent = "";
+			renderDownloads();
+		}
+
+		for (const button of choiceButtons) {
+			button.addEventListener("click", () => {
+				const { setting, value } = button.dataset;
+				settings[setting] = setting === "scale" ? Number(value) : value;
+				renderSettings();
+			});
+		}
+		opacity.addEventListener("input", () => {
+			settings.opacity = Number(opacity.value) / 100;
+			renderSettings();
+		});
+		get("simulate").addEventListener("click", () => {
+			if (settings.mode === "immediate" || !entries.some((entry) => entry.state === "waiting")) {
+				demoNumber += 1;
+				addEntry(`Демонстрационная ссылка ${demoNumber}`, true);
+			}
+			if (settings.mode === "collect") startBatch();
+			else renderDownloads();
+		});
+		get("clear").addEventListener("click", clearDownloads);
+		get("clear-panel").addEventListener("click", clearDownloads);
+		startButton.addEventListener("click", startBatch);
+		get("close-panel").addEventListener("click", () => {
+			setPanel(false);
+			basket.focus();
+		});
+		multiple.addEventListener("keydown", (event) => {
+			if (event.key === "Escape") {
+				setPanel(false);
+				basket.focus();
+			}
+		});
+
+		get("copy").addEventListener("click", async () => {
+			const feedback = get("copy-feedback");
+			try {
+				await navigator.clipboard.writeText(config.textContent);
+				feedback.textContent = "Конфиг скопирован.";
+			} catch {
+				config.focus();
+				const range = document.createRange();
+				range.selectNodeContents(config);
+				const selection = window.getSelection();
+				selection.removeAllRanges();
+				selection.addRange(range);
+				feedback.textContent = "Конфиг выделен. Скопируйте его вручную.";
+			}
+		});
+		get("paste").addEventListener("click", async () => {
+			const feedback = get("paste-feedback");
+			feedback.textContent = "";
+			try {
+				const value = await navigator.clipboard.readText();
+				receiveUrls(extractUrls(value, false));
+			} catch {
+				feedback.textContent = "Браузер не разрешил чтение буфера.";
+				positionPanel();
+			}
+		});
+
+		function togglePanel() {
+			if (settings.mode === "collect") setPanel(multiple.hidden);
+		}
+
+		basket.addEventListener("click", (event) => {
+			if (!grip.contains(event.target)) togglePanel();
+		});
+		basket.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter" && event.key !== " ") return;
+			event.preventDefault();
+			if (!event.repeat) togglePanel();
+		});
+		grip.addEventListener("click", (event) => event.stopPropagation());
+		grip.addEventListener("pointerdown", (event) => {
+			if (drag || event.button !== 0) return;
+			event.preventDefault();
+			drag = { id: event.pointerId, x: event.clientX - position.x, y: event.clientY - position.y };
+			grip.setPointerCapture(event.pointerId);
+			basket.setAttribute("data-moving", "");
+		});
+		grip.addEventListener("pointermove", (event) => {
+			if (drag?.id === event.pointerId) placeBasket(event.clientX - drag.x, event.clientY - drag.y);
+		});
+		function endDrag(event) {
+			if (drag?.id !== event.pointerId) return;
+			drag = null;
+			basket.removeAttribute("data-moving");
+		}
+		for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) grip.addEventListener(event, endDrag);
+		basket.addEventListener("dragover", (event) => {
+			event.preventDefault();
+			event.dataTransfer.dropEffect = "copy";
+			basket.setAttribute("data-hover", "");
+		});
+		basket.addEventListener("dragleave", (event) => {
+			if (!basket.contains(event.relatedTarget)) basket.removeAttribute("data-hover");
+		});
+		basket.addEventListener("drop", (event) => {
+			event.preventDefault();
+			basket.removeAttribute("data-hover");
+			const uriList = extractUrls(event.dataTransfer.getData("text/uri-list"), true);
+			receiveUrls(uriList.length ? uriList : extractUrls(event.dataTransfer.getData("text/plain"), false));
+		});
+		window.addEventListener("dragover", (event) => event.preventDefault());
+		window.addEventListener("drop", (event) => event.preventDefault());
+
+		renderSettings();
+		new ResizeObserver(() => placeBasket(position.x, position.y)).observe(desktop);
+		new ResizeObserver(positionPanel).observe(multiple);
+	</script>
+</body>
+</html>
