@@ -16,6 +16,7 @@
 		"windows": "electron-builder -w",
 		"portable": "electron-builder -w portable",
 		"portable:dir": "electron-builder -w --dir",
+		"refresh": "git pull && npm install --no-audit --no-fund && electron-builder -w portable",
 		"appx-test": "powershell -ExecutionPolicy Bypass -File ./test-appx.ps1",
 		"linux": "electron-builder -l",
 		"mac": "electron-builder -m",
