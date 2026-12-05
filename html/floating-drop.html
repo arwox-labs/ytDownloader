@@ -3,18 +3,20 @@
 <head>
 	<meta charset="utf-8">
 	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
-	<title>ytDownloader</title>
 	<link rel="stylesheet" href="floating-drop.css">
 	<script src="floating-drop.js" defer></script>
 </head>
 <body>
 	<main class="basket" aria-label="ytDownloader">
-		<div class="basket__grip" aria-hidden="true"><span></span></div>
-		<button class="basket__target" id="floatingDropTarget" type="button">
-			<span id="floatingDropTitle"></span>
-			<span class="basket__count" id="floatingDropCount">0</span>
-		</button>
-		<p class="basket__status" id="floatingDropStatus" role="status"></p>
+		<div class="basket__grip" id="fdGrip"><span></span></div>
+		<div class="basket__row">
+			<span class="basket__number" id="fdNumber">0</span>
+			<span class="basket__icon" id="fdIcon"></span>
+		</div>
+		<div class="basket__speed" id="fdSpeed"></div>
+		<div class="basket__track" id="fdTrack">
+			<div class="basket__fill" id="fdFill"></div>
+		</div>
 	</main>
 </body>
 </html>

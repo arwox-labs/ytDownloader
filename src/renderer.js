@@ -4697,6 +4697,7 @@ class YtDownloaderApp {
 			if (speedEl) speedEl.textContent = "";
 			if (statusEl) statusEl.textContent = i18n.__("processing") || "Processing...";
 			ipcRenderer.send("progress", 0);
+			ipcRenderer.send("floating-drop:progress", { percent: 100, speed: "", done: true });
 
 			return;
 		}
@@ -4719,6 +4720,11 @@ class YtDownloaderApp {
 		if (hasValidPercent) {
 			fillEl.style.width = `${progress.percent}%`;
 			fillEl.dataset.lastPercent = String(progress.percent);
+			ipcRenderer.send("floating-drop:progress", {
+				percent: Math.round(progress.percent),
+				speed: progress?.currentSpeed ? `${progress.currentSpeed}` : "",
+				done: false,
+			});
 			ipcRenderer.send("progress", progress.percent / 100);
 		}
 	}

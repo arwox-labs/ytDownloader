@@ -41,7 +41,7 @@ if (isTestEnv) {
 
 const USER_DATA_PATH = app.getPath("userData");
 const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "ytdownloader.json");
-const FLOATING_DROP_SIZE = { width: 160, height: 100 };
+const FLOATING_DROP_SIZE = { width: 108, height: 64 };
 const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
 
 const mainLogs = [];
@@ -95,6 +95,7 @@ const appState = {
 	floatingDropReady: false,
 	floatingDropWindowReady: false,
 	floatingDropCount: 0,
+	floatingDropProgress: null,
 	/** @type {Tray | null} */
 	tray: null,
 	isQuitting: false,
@@ -241,8 +242,8 @@ function getFloatingDropSettings() {
 	const settings = appState.config.floatingDrop;
 	return {
 		enabled: settings?.enabled !== false,
-		autoStart: settings?.autoStart === true,
-		opacity: Number.isFinite(settings?.opacity) ? Math.min(1, Math.max(0.25, settings.opacity)) : 0.9,
+		autoStart: settings?.autoStart !== false,
+		opacity: Number.isFinite(settings?.opacity) ? Math.min(1, Math.max(0.25, settings.opacity)) : 0.85,
 	};
 }
 
@@ -281,6 +282,7 @@ function syncFloatingDropWindow() {
 	win.webContents.send("floating-drop:state", {
 		count,
 		opacity,
+		progress: appState.floatingDropProgress,
 		labels: {
 			title: i18n("floatingDropTitle"),
 			open: i18n("floatingDropOpen"),
@@ -391,6 +393,16 @@ function registerFloatingDropIpc() {
 		if (!fromMain(event) || !Number.isSafeInteger(count) || count < 0) return;
 		appState.floatingDropCount = count;
 		syncFloatingDropWindow();
+	});
+	ipcMain.on("floating-drop:progress", (event, payload) => {
+		if (!fromMain(event)) return;
+		const percent = Number(payload?.percent);
+		const speed = typeof payload?.speed === "string" ? payload.speed.slice(0, 16) : "";
+		const done = payload?.done === true;
+		appState.floatingDropProgress = Number.isFinite(percent) && percent >= 0 && percent <= 100
+			? { percent, speed, done }
+			: null;
+		appState.floatingDropWindow?.webContents.send("floating-drop:progress", appState.floatingDropProgress);
 	});
 	ipcMain.on("floating-drop:result", (event, result) => {
 		if (!fromMain(event) || !FLOATING_DROP_RESULTS.has(result)) return;

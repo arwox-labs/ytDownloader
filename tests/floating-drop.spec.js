@@ -18,12 +18,12 @@ async function openFloatingDrop(app, page, autoStart) {
 		}), autoStart);
 	const overlay = await overlayPromise;
 	await overlay.waitForURL("**/floating-drop.html");
-	await expect(overlay.locator("#floatingDropTarget")).toBeAttached();
+	await expect(overlay.locator(".basket")).toBeAttached();
 	return overlay;
 }
 
 async function dropLinks(overlay, links) {
-	await overlay.locator("#floatingDropTarget").evaluate((target, payloads) => {
+	await overlay.locator(".basket").evaluate((target, payloads) => {
 		for (const [mime, value] of payloads) {
 			const transfer = new DataTransfer();
 			transfer.setData(mime, value);
@@ -41,26 +41,27 @@ test("floating drop collects unique links and opens Multiple without downloading
 	try {
 		await clearExecutedCommands(page);
 		const overlay = await openFloatingDrop(app, page, false);
-		const count = overlay.locator("#floatingDropCount");
-		const status = overlay.locator("#floatingDropStatus");
+		const count = overlay.locator("#fdNumber");
+		const icon = overlay.locator("#fdIcon");
 		await expect(count).toHaveText("0");
-		await expect(overlay.locator(".basket")).toHaveCSS("opacity", "0.6");
+		const opacity = await overlay.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--basket-opacity").trim());
+		expect(opacity).toBe("0.6");
 
 		await dropLinks(overlay, [["text/uri-list", firstVideo + "&list=PL123456789"]]);
 		await expect(count).toHaveText("1");
-		await expect(status).toHaveAttribute("data-result", "added");
+		await expect(icon.locator('svg circle[fill="#22c55e"]')).toBeAttached();
 
 		await dropLinks(overlay, [["text/plain", "https://youtu.be/dQw4w9WgXcQ"]]);
-		await expect(status).toHaveAttribute("data-result", "duplicate");
+		await expect(icon.locator('svg rect[stroke="#fbbf24"], svg g[stroke="#fbbf24"] > rect').first()).toBeAttached();
 		await expect(count).toHaveText("1");
 
 		await dropLinks(overlay, [["text/plain", "URL: " + firstVideo + " URL: " + secondVideo]]);
-		await expect(status).toHaveAttribute("data-result", "invalid");
+		await expect(icon.locator('svg path[fill="#ef4444"]')).toBeAttached();
 		await expect(count).toHaveText("1");
 
 		await dropLinks(overlay, [["text/plain", secondVideo]]);
 		await expect(count).toHaveText("2");
-		await overlay.locator("#floatingDropTarget").evaluate((target) => target.click());
+		await overlay.locator(".basket").evaluate((element) => element.click());
 		await expect(page.locator("#multipleModeSection")).toBeVisible();
 		await expect(page.locator("#batchUrlsInput")).toHaveValue(firstVideo + "\n" + secondVideo);
 		expect(await page.evaluate(() => window.__executedCommands)).toEqual([]);
@@ -86,7 +87,7 @@ test("floating drop auto-start submits burst links once each without expanding a
 		const commands = await downloadCommands();
 		expect(commands.map((args) => args.at(-1))).toEqual([firstVideo, secondVideo]);
 		for (const args of commands) expect(args).toContain("--no-playlist");
-		await expect(overlay.locator("#floatingDropCount")).toHaveText("0");
+		await expect(overlay.locator("#fdNumber")).toHaveText("0");
 		await expect(page.locator("#multipleModeSection")).toBeHidden();
 	} finally {
 		await app.close();
@@ -97,13 +98,13 @@ test("collect links dropped during a manual run remain pending until the next St
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
 		const overlay = await openFloatingDrop(app, page, false);
-		await overlay.locator("#floatingDropTarget").evaluate((target) => target.click());
+		await overlay.locator(".basket").evaluate((element) => element.click());
 		await page.locator("#batchUrlsInput").fill(firstVideo);
 		await clearExecutedCommands(page);
 		const start = page.locator("#startBatchBtn");
 		await start.evaluate((button) => button.click());
 		await dropLinks(overlay, [["text/plain", secondVideo]]);
-		await expect(overlay.locator("#floatingDropStatus")).toHaveAttribute("data-result", "added");
+		await expect(overlay.locator('#fdIcon svg circle[fill="#22c55e"]')).toBeAttached();
 		await expect(start).toBeVisible();
 		await expect(page.locator("#batchUrlsInput")).toHaveValue(secondVideo);
 		const scheduledUrls = await page.evaluate(() => window.__executedCommands
@@ -120,8 +121,8 @@ test("stopping batch preparation retains its pending link for the next Start", a
 	try {
 		const overlay = await openFloatingDrop(app, page, false);
 		await dropLinks(overlay, [["text/plain", firstVideo]]);
-		await expect(overlay.locator("#floatingDropCount")).toHaveText("1");
-		await overlay.locator("#floatingDropTarget").evaluate((target) => target.click());
+		await expect(overlay.locator("#fdNumber")).toHaveText("1");
+		await overlay.locator(".basket").evaluate((element) => element.click());
 		await expect(page.locator("#multipleModeSection")).toBeVisible();
 		await clearExecutedCommands(page);
 		await page.evaluate(() => { window.__mockMetadataDelay = 10000; });
@@ -137,7 +138,7 @@ test("stopping batch preparation retains its pending link for the next Start", a
 
 		await page.evaluate(() => { delete window.__mockMetadataDelay; });
 		await start.evaluate((button) => button.click());
-		await expect(overlay.locator("#floatingDropCount")).toHaveText("0");
+		await expect(overlay.locator("#fdNumber")).toHaveText("0");
 		await expect.poll(() => page.evaluate(() => window.__executedCommands
 			.filter((args) => args.includes("-f"))
 			.map((args) => args.at(-1)))).toEqual([firstVideo]);

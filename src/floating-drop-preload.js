@@ -10,4 +10,7 @@ contextBridge.exposeInMainWorld("floatingDrop", {
 	onResult: (callback) => {
 		ipcRenderer.on("floating-drop:result", (_event, result) => callback(result));
 	},
+	onProgress: (callback) => {
+		ipcRenderer.on("floating-drop:progress", (_event, progress) => callback(progress));
+	},
 });
