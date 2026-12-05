@@ -9,10 +9,11 @@ const {
 	clipboard,
 	session,
 	globalShortcut,
+	screen,
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const fs = require("fs").promises;
-const { existsSync, readFileSync, writeFileSync } = require("fs");
+const { existsSync, readFileSync, renameSync, writeFileSync } = require("fs");
 const path = require("path");
 const DownloadHistory = require("./src/history");
 const { platform, homedir } = require("os");
@@ -40,6 +41,8 @@ if (isTestEnv) {
 
 const USER_DATA_PATH = app.getPath("userData");
 const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "ytdownloader.json");
+const FLOATING_DROP_SIZE = { width: 160, height: 100 };
+const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
 
 const mainLogs = [];
 const origMainConsole = { log: console.log, warn: console.warn, error: console.error };
@@ -87,6 +90,11 @@ const appState = {
 	mainWindow: null,
 	/** @type {BrowserWindow | null} */
 	secondaryWindow: null,
+	/** @type {BrowserWindow | null} */
+	floatingDropWindow: null,
+	floatingDropReady: false,
+	floatingDropWindowReady: false,
+	floatingDropCount: 0,
 	/** @type {Tray | null} */
 	tray: null,
 	isQuitting: false,
@@ -151,6 +159,8 @@ async function initialize() {
 	registerAutoUpdaterEvents();
 
 	createWindow();
+	screen.on("display-removed", repositionFloatingDrop);
+	screen.on("display-metrics-changed", repositionFloatingDrop);
 
 	if (process.platform === "win32") {
 		app.setAppUserModelId("io.github.aandrew_me.ytdn");
@@ -215,6 +225,193 @@ function createWindow() {
 			appState.mainWindow.hide();
 			if (app.dock) app.dock.hide();
 		}
+	});
+
+	appState.mainWindow.webContents.on("did-start-loading", suspendFloatingDrop);
+	appState.mainWindow.webContents.on("render-process-gone", suspendFloatingDrop);
+	appState.mainWindow.on("closed", () => {
+		appState.mainWindow = null;
+		appState.floatingDropReady = false;
+		appState.floatingDropCount = 0;
+		appState.floatingDropWindow?.destroy();
+	});
+}
+
+function getFloatingDropSettings() {
+	const settings = appState.config.floatingDrop;
+	return {
+		enabled: settings?.enabled === true,
+		autoStart: settings?.autoStart === true,
+		opacity: Number.isFinite(settings?.opacity) ? Math.min(1, Math.max(0.25, settings.opacity)) : 0.9,
+	};
+}
+
+function getFloatingDropPosition(position) {
+	const { width, height } = FLOATING_DROP_SIZE;
+	if (Number.isInteger(position?.x) && Number.isInteger(position?.y)) {
+		const { x, y } = position;
+		const area = screen.getDisplayMatching({ x, y, width, height }).workArea;
+		return {
+			x: Math.max(area.x, Math.min(x, area.x + area.width - width)),
+			y: Math.max(area.y, Math.min(y, area.y + area.height - height)),
+		};
+	}
+	const area = screen.getPrimaryDisplay().workArea;
+	return { x: Math.max(area.x, area.x + area.width - width - 24), y: area.y + 24 };
+}
+
+function repositionFloatingDrop() {
+	const win = appState.floatingDropWindow;
+	if (!win || isTestEnv) return;
+	const { x, y } = win.getBounds();
+	const position = getFloatingDropPosition({ x, y });
+	if (x !== position.x || y !== position.y) win.setPosition(position.x, position.y);
+}
+
+function suspendFloatingDrop() {
+	appState.floatingDropReady = false;
+	appState.floatingDropCount = 0;
+	appState.floatingDropWindow?.hide();
+}
+
+function syncFloatingDropWindow() {
+	const { floatingDropWindow: win, floatingDropCount: count } = appState;
+	if (!win || !appState.floatingDropWindowReady) return;
+	const { opacity } = getFloatingDropSettings();
+	win.webContents.send("floating-drop:state", {
+		count,
+		opacity,
+		labels: {
+			title: i18n("floatingDropTitle"),
+			open: i18n("floatingDropOpen"),
+			added: i18n("floatingDropAdded"),
+			duplicate: i18n("floatingDropDuplicate"),
+			invalid: i18n("invalidUrl"),
+		},
+	});
+}
+
+function showFloatingDropWindow(win) {
+	if (isTestEnv || win.isVisible() || !appState.floatingDropWindowReady) return;
+	win.showInactive();
+	// Some Linux compositors do not support showing an inactive window.
+	if (!win.isVisible()) win.show();
+}
+
+function updateFloatingDropWindow() {
+	const win = appState.floatingDropWindow;
+	if (!getFloatingDropSettings().enabled) {
+		win?.destroy();
+		return;
+	}
+	if (!appState.floatingDropReady || appState.isQuitting) return;
+	if (win) {
+		syncFloatingDropWindow();
+		showFloatingDropWindow(win);
+		return;
+	}
+
+	const position = isTestEnv ? { x: -10000, y: -10000 } : getFloatingDropPosition(appState.config.floatingDropPosition);
+	const overlay = new BrowserWindow({
+		...FLOATING_DROP_SIZE,
+		...position,
+		show: false,
+		frame: false,
+		transparent: true,
+		resizable: false,
+		alwaysOnTop: true,
+		skipTaskbar: true,
+		webPreferences: {
+			preload: path.join(__dirname, "src/floating-drop-preload.js"),
+			sandbox: true,
+			contextIsolation: true,
+			nodeIntegration: false,
+		},
+	});
+	appState.floatingDropWindow = overlay;
+	overlay.webContents.on("will-navigate", (event) => event.preventDefault());
+	overlay.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+	overlay.on("move", () => {
+		if (isTestEnv) return;
+		const { x, y } = overlay.getBounds();
+		appState.config.floatingDropPosition = { x, y };
+	});
+	overlay.on("closed", () => {
+		appState.floatingDropWindow = null;
+		appState.floatingDropWindowReady = false;
+	});
+	overlay.loadFile("html/floating-drop.html").catch((error) => {
+		if (overlay.isDestroyed()) return;
+		console.error("Could not load floating drop window:", error.message);
+		overlay.destroy();
+	});
+}
+
+function registerFloatingDropIpc() {
+	const fromWindow = (event, win) =>
+		win && !win.isDestroyed() &&
+		event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame;
+	const fromMain = (event) => fromWindow(event, appState.mainWindow);
+	const fromOverlay = (event) => fromWindow(event, appState.floatingDropWindow);
+
+	ipcMain.handle("floating-drop:get-settings", (event) => {
+		if (!fromMain(event)) throw new Error("Invalid floating drop settings sender");
+		return getFloatingDropSettings();
+	});
+	ipcMain.handle("floating-drop:set-settings", (event, settings) => {
+		if (!fromMain(event)) throw new Error("Invalid floating drop settings sender");
+		if (typeof settings?.enabled !== "boolean" || typeof settings.autoStart !== "boolean" ||
+			!Number.isFinite(settings.opacity) || settings.opacity < 0.25 || settings.opacity > 1) {
+			throw new Error("Invalid floating drop settings");
+		}
+		const config = {
+			...appState.config,
+			floatingDrop: {
+				enabled: settings.enabled,
+				autoStart: settings.autoStart,
+				opacity: settings.opacity,
+			},
+		};
+		if (!saveConfiguration(config)) throw new Error("Could not save floating drop settings");
+		appState.config = config;
+		updateFloatingDropWindow();
+		return getFloatingDropSettings();
+	});
+	ipcMain.on("floating-drop:ready", (event) => {
+		if (!fromMain(event)) return;
+		appState.floatingDropReady = true;
+		updateFloatingDropWindow();
+	});
+	ipcMain.on("floating-drop:window-ready", (event) => {
+		if (!fromOverlay(event)) return;
+		appState.floatingDropWindowReady = true;
+		updateFloatingDropWindow();
+	});
+	ipcMain.on("floating-drop:count", (event, count) => {
+		if (!fromMain(event) || !Number.isSafeInteger(count) || count < 0) return;
+		appState.floatingDropCount = count;
+		syncFloatingDropWindow();
+	});
+	ipcMain.on("floating-drop:result", (event, result) => {
+		if (!fromMain(event) || !FLOATING_DROP_RESULTS.has(result)) return;
+		appState.floatingDropWindow?.webContents.send("floating-drop:result", result);
+	});
+	ipcMain.on("floating-drop:add", (event, raw) => {
+		if (!fromOverlay(event) || !appState.floatingDropReady) return;
+		if (typeof raw !== "string" || raw.length > 8192) {
+			event.reply("floating-drop:result", "invalid");
+			return;
+		}
+		appState.mainWindow.webContents.send("floating-drop:add", raw, getFloatingDropSettings().autoStart);
+	});
+	ipcMain.on("floating-drop:open", (event) => {
+		if (!fromOverlay(event) || !appState.floatingDropReady) return;
+		const win = appState.mainWindow;
+		if (win.isMinimized()) win.restore();
+		win.show();
+		win.focus();
+		if (app.dock) app.dock.show();
+		win.webContents.send("floating-drop:open");
 	});
 }
 
@@ -353,6 +550,7 @@ function configureAutoUpdaterChannel(channel = "stable") {
 }
 
 function registerIpcHandlers() {
+	registerFloatingDropIpc();
 	ipcMain.handle("get-main-logs", () => mainLogs);
 	ipcMain.on("autoUpdate", (_event, status) => {
 		appState.autoUpdateEnabled = status;
@@ -685,6 +883,7 @@ function registerIpcHandlers() {
 
 		const mergedTranslations = { ...fallbackData, ...localeData };
 		appState.loadedLanguage = mergedTranslations;
+		syncFloatingDropWindow();
 		if (appState.trayEnabled) {
 			if (appState.tray) {
 				appState.tray.destroy();
@@ -904,11 +1103,15 @@ async function loadConfiguration() {
 	}
 }
 
-function saveConfiguration() {
+function saveConfiguration(config = appState.config) {
 	try {
-		writeFileSync(CONFIG_FILE_PATH, JSON.stringify(appState.config, null, 2));
+		const temporaryPath = `${CONFIG_FILE_PATH}.tmp`;
+		writeFileSync(temporaryPath, JSON.stringify(config, null, 2), { mode: 0o600 });
+		renameSync(temporaryPath, CONFIG_FILE_PATH);
+		return true;
 	} catch (error) {
 		console.error("Failed to save configuration:", error);
+		return false;
 	}
 }
 

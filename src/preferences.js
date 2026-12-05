@@ -1633,9 +1633,59 @@ function initDependenciesTab() {
 	refreshDependenciesLabels();
 }
 
+async function initFloatingDropPreferences() {
+	const enabled = getId("floatingDropEnabled");
+	const autoStart = getId("floatingDropAutoStart");
+	const opacity = getId("floatingDropOpacity");
+	const opacityValue = getId("floatingDropOpacityValue");
+	if (!enabled || !autoStart || !opacity || !opacityValue) return;
+
+	const updateOpacityValue = () => {
+		opacityValue.textContent = `${Math.round(Number(opacity.value) * 100)}%`;
+	};
+	const showSettings = (settings) => {
+		enabled.checked = settings.enabled;
+		autoStart.checked = settings.autoStart;
+		opacity.value = String(settings.opacity);
+		updateOpacityValue();
+		enabled.disabled = false;
+		autoStart.disabled = opacity.disabled = !settings.enabled;
+	};
+	const reportError = (error) => {
+		console.error("Could not update floating drop preferences:", error);
+		showPopup(i18n.__("floatingDropSettingsError"), true);
+	};
+
+	let current;
+	try {
+		current = await window.electronAPI.getFloatingDropSettings();
+		showSettings(current);
+	} catch (error) {
+		reportError(error);
+		return;
+	}
+
+	const save = async () => {
+		const settings = { enabled: enabled.checked, autoStart: autoStart.checked, opacity: Number(opacity.value) };
+		enabled.disabled = autoStart.disabled = opacity.disabled = true;
+		try {
+			current = await window.electronAPI.setFloatingDropSettings(settings);
+		} catch (error) {
+			reportError(error);
+		} finally {
+			showSettings(current);
+		}
+	};
+	opacity.addEventListener("input", updateOpacityValue);
+	for (const control of [enabled, autoStart, opacity]) {
+		control.addEventListener("change", save);
+	}
+}
+
 function startPreferences() {
 	initPreferencesUI();
 	initPreferences();
+	initFloatingDropPreferences();
 }
 
 if (document.readyState === "loading") {

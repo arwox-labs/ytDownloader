@@ -1359,6 +1359,30 @@
 
                         <section class="settings-section">
                             <div class="prefBox">
+                                <span id="floatingDropEnabledLabel" data-translate="floatingDropEnabled">Show floating link basket</span>
+                                <label class="switch">
+                                    <input type="checkbox" id="floatingDropEnabled" aria-labelledby="floatingDropEnabledLabel" disabled>
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div class="prefBox">
+                                <span id="floatingDropAutoStartLabel" data-translate="floatingDropAutoStart">Download dropped links immediately</span>
+                                <label class="switch">
+                                    <input type="checkbox" id="floatingDropAutoStart" aria-labelledby="floatingDropAutoStartLabel" disabled>
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div class="prefBox">
+                                <label for="floatingDropOpacity" data-translate="floatingDropOpacity">Basket opacity</label>
+                                <div>
+                                    <input type="range" id="floatingDropOpacity" min="0.25" max="1" step="0.01" value="0.9" disabled>
+                                    <output id="floatingDropOpacityValue" for="floatingDropOpacity">90%</output>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="settings-section">
+                            <div class="prefBox">
                                 <div class="pref-label-group">
                                     <span id="autoScrollTxt" data-translate="autoScrollDownloads">Auto-scroll downloads</span>
                                     <p class="pref-subtitle" data-translate="autoScrollSubtitle">Automatically scroll to follow items currently downloading</p>
