@@ -4,16 +4,45 @@ const path = require("node:path");
 
 const isWindows = process.platform === "win32";
 const projectRoot = path.resolve(__dirname, "..");
+const releaseDir = path.join(projectRoot, "release");
+const portableExe = "YTDownloader_Portable.exe";
+const maxRetries = 10;
+const retryDelay = 500;
 
 if (isWindows) {
+	try {
+		execFileSync("taskkill", ["/F", "/T", "/IM", portableExe]);
+	} catch {
+		// The portable application may already be closed.
+	}
 	try {
 		execFileSync("taskkill", ["/F", "/T", "/IM", "YTDownloader.exe"]);
 	} catch {
 		// The application may already be closed.
 	}
+
+	const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
+	const portablePath = path.join(releaseDir, portableExe);
+	for (let attempt = 1; attempt <= maxRetries; attempt++) {
+		try {
+			// Check whether Windows has released the executable without modifying it.
+			fs.closeSync(fs.openSync(portablePath, "r+"));
+			break;
+		} catch (error) {
+			if (error.code === "ENOENT") break;
+			if (!["EPERM", "EBUSY", "EACCES"].includes(error.code)) throw error;
+			if (attempt < maxRetries) Atomics.wait(waitBuffer, 0, 0, retryDelay);
+		}
+	}
 }
 
-fs.rmSync(path.join(projectRoot, "release"), { recursive: true, force: true });
+try {
+	fs.rmSync(releaseDir, { recursive: true, force: true, maxRetries, retryDelay });
+} catch (error) {
+	if (error.code !== "EPERM" && error.code !== "EBUSY") throw error;
+	const timestamp = new Date().toISOString().replaceAll(":", "-");
+	fs.renameSync(releaseDir, path.join(projectRoot, `release-old-${timestamp}`));
+}
 
 const result = spawnSync("npx", ["electron-builder", "-w", "portable"], {
 	cwd: projectRoot,
