@@ -5521,12 +5521,13 @@ class YtDownloaderApp {
 			if (typeof raw !== "string") return null;
 			try {
 				const candidate = new URL(raw.trim());
+				const youtubeHosts = ["www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com"];
 				const id = candidate.hostname === "youtu.be"
 					? candidate.pathname.split("/").filter(Boolean)[0]
-					: candidate.hostname === "www.youtube.com" && candidate.pathname === "/watch"
+					: youtubeHosts.includes(candidate.hostname) && candidate.pathname === "/watch"
 						? candidate.searchParams.get("v")
 						: null;
-				return id && /^[\w-]{10}$/.test(id)
+				return id && /^[\w-]{11}$/.test(id)
 					? `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`
 					: null;
 			} catch {

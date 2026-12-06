@@ -31,14 +31,14 @@ html, body {
 	background: rgba(13, 19, 27, var(--basket-opacity));
 	border: 1px solid rgba(34, 211, 238, .35);
 	color: #e6f7ff;
-	-webkit-app-region: drag;
+	-webkit-app-region: no-drag;
 }
 
 .basket__grip {
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	-webkit-app-region: drag;
+	-webkit-app-region: no-drag;
 	cursor: grab;
 }
 

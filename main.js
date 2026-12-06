@@ -113,6 +113,8 @@ const appState = {
 };
 
 let clipboardWatcherTimer;
+let dragOffset;
+let dragTimer;
 let lastClipboardText = "";
 let readingClipboard = false;
 let clipboardPendingSince = 0;
@@ -385,9 +387,10 @@ function pauseClipboardWatcher() {
 	}
 }
 
-function resumeClipboardWatcher() {
+async function resumeClipboardWatcher() {
 	if (clipboardWatcherTimer || appState.config.floatingDrop?.clipboard === false ||
 		!appState.mainWindow || appState.mainWindow.isDestroyed()) return;
+	try { lastClipboardText = (await clipboard.readText()).trim(); } catch { lastClipboardText = ""; }
 
 	clipboardWatcherTimer = setInterval(async () => {
 		if (!appState.mainWindow || appState.mainWindow.isDestroyed() || readingClipboard) return;
@@ -400,31 +403,37 @@ function resumeClipboardWatcher() {
 			if (!text || text === lastClipboardText) return;
 
 			lastClipboardText = text;
-			const url = new URL(text);
-			const host = url.hostname.toLowerCase();
-			let videoId = null;
+			for (const candidate of text.split(/\s+/).filter(Boolean).slice(0, 20)) {
+				try {
+					const url = new URL(candidate);
+					const host = url.hostname.toLowerCase();
+					let videoId = null;
 
-			if (host === "youtu.be") {
-				videoId = url.pathname.split("/").filter(Boolean)[0];
-			} else if (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(host)) {
-				if (url.pathname === "/watch") {
-					videoId = url.searchParams.get("v");
-				} else {
-					videoId = url.pathname.match(/^\/shorts\/([^/]+)/)?.[1];
+					if (host === "youtu.be") {
+						videoId = url.pathname.split("/").filter(Boolean)[0];
+					} else if (["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(host)) {
+						if (url.pathname === "/watch") {
+							videoId = url.searchParams.get("v");
+						} else {
+							videoId = url.pathname.match(/^\/shorts\/([^/]+)/)?.[1];
+						}
+					}
+
+					if (videoId) {
+						appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
+						clipboardPendingSince = Date.now();
+						appendClipboardLog(`readMs=${readMs} video found`);
+					}
+				} catch {
+					continue;
 				}
-			}
-
-			if (videoId) {
-				appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
-				clipboardPendingSince = Date.now();
-				appendClipboardLog(`readMs=${readMs} video found`);
 			}
 		} catch {
 			return;
 		} finally {
 			readingClipboard = false;
 		}
-	}, 800);
+	}, 250);
 }
 
 function registerFloatingDropIpc() {
@@ -467,6 +476,25 @@ function registerFloatingDropIpc() {
 		if (!fromOverlay(event)) return;
 		appState.floatingDropWindowReady = true;
 		updateFloatingDropWindow();
+	});
+	ipcMain.on("floating-drop:drag-start", (event) => {
+		if (!fromOverlay(event)) return;
+		const win = appState.floatingDropWindow;
+		const [wx, wy] = win.getPosition();
+		const cursor = screen.getCursorScreenPoint();
+		dragOffset = { x: wx - cursor.x, y: wy - cursor.y };
+		if (dragTimer) clearInterval(dragTimer);
+		dragTimer = setInterval(() => {
+			const p = screen.getCursorScreenPoint();
+			win.setPosition(p.x + dragOffset.x, p.y + dragOffset.y);
+		}, 16);
+	});
+	ipcMain.on("floating-drop:drag-end", (event) => {
+		if (!fromOverlay(event)) return;
+		if (dragTimer) {
+			clearInterval(dragTimer);
+			dragTimer = null;
+		}
 	});
 	ipcMain.on("floating-drop:menu", (event) => {
 		if (!fromOverlay(event)) return;

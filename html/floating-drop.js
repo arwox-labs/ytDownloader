@@ -33,6 +33,11 @@ let progress = null;
 let queue = null;
 let activeIcon;
 let iconTimer;
+let startX;
+let startY;
+let dragging = false;
+let clickCount = 0;
+let clickTimer;
 
 function clearIcon() {
 	clearTimeout(iconTimer);
@@ -102,7 +107,37 @@ basket.onQueue?.((nextQueue) => {
 	renderQueue();
 });
 
-target.addEventListener("dblclick", () => basket.open());
+target.addEventListener("pointerdown", (event) => {
+	startX = event.screenX;
+	startY = event.screenY;
+	dragging = false;
+	basket.dragStart();
+});
+target.addEventListener("pointermove", (event) => {
+	if (Math.hypot(event.screenX - startX, event.screenY - startY) > 3) dragging = true;
+});
+target.addEventListener("pointerup", (event) => {
+	basket.dragEnd();
+	if (dragging) {
+		dragging = false;
+		clickCount = 0;
+		clearTimeout(clickTimer);
+		return;
+	}
+	if (Math.hypot(event.screenX - startX, event.screenY - startY) >= 4) return;
+	clickCount += 1;
+	if (clickCount === 2) {
+		basket.open();
+		clickCount = 0;
+		clearTimeout(clickTimer);
+	} else {
+		clickTimer = setTimeout(() => { clickCount = 0; }, 400);
+	}
+});
+target.addEventListener("pointercancel", () => {
+	basket.dragEnd();
+	dragging = false;
+});
 target.addEventListener("contextmenu", (event) => {
 	event.preventDefault();
 	basket.menu();
