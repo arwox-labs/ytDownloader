@@ -94,6 +94,38 @@ test("floating drop auto-start submits burst links once each without expanding a
 	}
 });
 
+test("clipboard link is added to the basket automatically", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, true);
+		const downloads = page.locator("#list > .item");
+		await page.evaluate(() => { window.__mockStayInProgress = true; });
+		await expect(downloads).toHaveCount(0);
+
+		await app.evaluate(({ clipboard }) => clipboard.writeText("https://www.youtube.com/watch?v=clipTest001"));
+
+		await expect(downloads.locator('button[id$="_close"]')).toBeAttached({ timeout: 5000 });
+		await expect(downloads).toHaveCount(1);
+		await expect(overlay.locator("#fdNumber")).toHaveText("50%");
+	} finally {
+		await app.close();
+	}
+});
+
+test("plain clipboard text is ignored", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		await openFloatingDrop(app, page, true);
+
+		await app.evaluate(({ clipboard }) => clipboard.writeText("просто текст, не ссылка"));
+		await page.waitForTimeout(2000);
+
+		await expect(page.locator("#list > .item")).toHaveCount(0);
+	} finally {
+		await app.close();
+	}
+});
+
 test("collect links dropped during a manual run remain pending until the next Start", async () => {
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {

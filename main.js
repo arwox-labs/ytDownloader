@@ -112,6 +112,9 @@ const appState = {
 	registeredHotkeyAccelerator: null,
 };
 
+let clipboardWatcherTimer;
+let lastClipboardText = "";
+
 const gotTheLock = isTestEnv ? true : app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
@@ -140,6 +143,7 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
 	appState.isQuitting = true;
+	clearInterval(clipboardWatcherTimer);
 	globalShortcut.unregisterAll();
 	saveConfiguration();
 });
@@ -161,6 +165,7 @@ async function initialize() {
 	registerAutoUpdaterEvents();
 
 	createWindow();
+	startClipboardWatcher();
 	screen.on("display-removed", repositionFloatingDrop);
 	screen.on("display-metrics-changed", repositionFloatingDrop);
 
@@ -353,6 +358,32 @@ function updateFloatingDropWindow() {
 	});
 }
 
+function startClipboardWatcher() {
+	if (appState.config.floatingDrop?.clipboard === false) return;
+
+	let readingClipboard = false;
+	clipboardWatcherTimer = setInterval(async () => {
+		if (!appState.mainWindow || readingClipboard) return;
+		readingClipboard = true;
+
+		try {
+			const text = (await clipboard.readText()).trim();
+			if (!text || text === lastClipboardText) return;
+
+			lastClipboardText = text;
+			const { hostname } = new URL(text);
+
+			if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(hostname)) {
+				appState.mainWindow?.webContents.send("floating-drop:add", text, true);
+			}
+		} catch {
+			return;
+		} finally {
+			readingClipboard = false;
+		}
+	}, 800);
+}
+
 function registerFloatingDropIpc() {
 	const fromWindow = (event, win) =>
 		win && !win.isDestroyed() &&
@@ -373,6 +404,7 @@ function registerFloatingDropIpc() {
 		const config = {
 			...appState.config,
 			floatingDrop: {
+				clipboard: appState.config.floatingDrop?.clipboard,
 				enabled: settings.enabled,
 				autoStart: settings.autoStart,
 				opacity: settings.opacity,
