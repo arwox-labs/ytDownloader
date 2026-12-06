@@ -51,10 +51,12 @@ function showIcon(name) {
 }
 
 function renderQueue() {
-	const toText = (value) => (Number.isInteger(value) && value >= 0 ? String(value) : "0");
-	fdWaiting.querySelector("b").textContent = toText(queue?.waiting);
-	fdActive.querySelector("b").textContent = toText(queue?.active);
-	fdDone.querySelector("b").textContent = toText(queue?.done);
+	const toText = (value) =>
+		Number.isInteger(value) && value >= 0 ? String(value) : "—";
+	const known = queue !== null && typeof queue === "object";
+	fdWaiting.querySelector("b").textContent = known ? toText(queue.waiting) : "—";
+	fdActive.querySelector("b").textContent = known ? toText(queue.active) : "—";
+	fdDone.querySelector("b").textContent = known ? toText(queue.done) : "—";
 }
 
 function render() {
@@ -63,10 +65,15 @@ function render() {
 		fdFill.style.width = progress.percent + "%";
 		fdSpeed.textContent = progress.speed || "";
 	} else {
-		fdNumber.textContent = String(count);
+		const total =
+			queue && Number.isInteger(queue.waiting) && Number.isInteger(queue.active) && Number.isInteger(queue.done)
+				? queue.waiting + queue.active + queue.done
+				: count;
+		fdNumber.textContent = String(total);
 		fdSpeed.textContent = "";
 		fdFill.style.width = progress?.done ? "100%" : "0%";
 	}
+	renderQueue();
 }
 
 function updateProgress(nextProgress, isProgressEvent = false) {

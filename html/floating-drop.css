@@ -14,7 +14,7 @@ body {
 .basket {
 	box-sizing: border-box;
 	display: grid;
-	grid-template-rows: 6px 11px 20px 8px 4px;
+	grid-template-rows: 6px 11px 20px 10px 4px;
 	gap: 1px;
 	width: 100vw;
 	height: 100vh;
