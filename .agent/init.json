@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "stack": [
+    "node.js",
+    "javascript",
+    "typescript",
+    "html",
+    "css"
+  ],
+  "files": [
+    "AGENTS.md",
+    "docs/architecture.md"
+  ],
+  "hash": "13962f7483ebf6664c815564fd265dd7f3505922ca876c0d7f41d23f7f1a0b5d",
+  "init_at": "2026-12-06T18:30:35+03:00",
+  "by": "Codex (GPT-6)"
+}
