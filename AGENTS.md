@@ -78,9 +78,3 @@ Desktop audio and video downloader GUI powered by Electron, yt-dlp, and FFmpeg.
 5. **Testing**:
    - Add unit/integration specs to `tests/*.spec.js`.
    - When testing Electron flows, use the test helper in `tests/helpers/electronApp.js` with mocked `yt-dlp` output (`__mockYtDlp`).
-
-## Локальный слой инициализации (контракт 2026-12-06)
-- Флаг: `.agent/init.json` (version, stack, files, hash, init_at, by).
-- Архитектура и точки входа: `docs/architecture.md`.
-- Повторная инициализация выполняется только при смене хеша манифестов.
-- Глобальные правила не дублируются: действуют правила рабочего пространства.
