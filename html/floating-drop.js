@@ -65,11 +65,7 @@ function render() {
 		fdFill.style.width = progress.percent + "%";
 		fdSpeed.textContent = progress.speed || "";
 	} else {
-		const total =
-			queue && Number.isInteger(queue.waiting) && Number.isInteger(queue.active) && Number.isInteger(queue.done)
-				? queue.waiting + queue.active + queue.done
-				: count;
-		fdNumber.textContent = String(total);
+		fdNumber.textContent = String(count);
 		fdSpeed.textContent = "";
 		fdFill.style.width = progress?.done ? "100%" : "0%";
 	}
