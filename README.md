@@ -32,3 +32,9 @@ npm run refresh
 This repository is a fork of [aandrew-me/ytDownloader](https://github.com/aandrew-me/ytDownloader) and is licensed under GPL-3.0.
 
 Flathub, Snap, WinGet, Scoop, and Microsoft Store packages belong to the upstream author's build, not this build.
+
+## Want ready-made builds?
+
+There are no releases yet; build the app with `npm run refresh`.
+If you want ready-made installers for Windows, macOS, or Linux, open an issue and name your platform.
+When enough people ask, we will start publishing releases for each platform instead of building them by hand.
