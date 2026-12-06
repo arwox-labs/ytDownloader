@@ -26,6 +26,7 @@ npm run refresh
 - [User guide](docs/USER-GUIDE.md)
 - [Releases](docs/RELEASES.md)
 - [Upstream sync](docs/UPSTREAM-SYNC.md)
+- [GitHub workflow](docs/BRANCHES.md)
 
 ## Upstream and credits
 
