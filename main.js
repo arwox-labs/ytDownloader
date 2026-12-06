@@ -13,7 +13,7 @@ const {
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const fs = require("fs").promises;
-const { existsSync, readFileSync, renameSync, writeFileSync } = require("fs");
+const { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } = require("fs");
 const path = require("path");
 const DownloadHistory = require("./src/history");
 const { platform, homedir } = require("os");
@@ -114,6 +114,16 @@ const appState = {
 
 let clipboardWatcherTimer;
 let lastClipboardText = "";
+let readingClipboard = false;
+let clipboardPendingSince = 0;
+
+function appendClipboardLog(text) {
+	try {
+		appendFileSync(path.join(app.getPath("userData"), "clipboard.log"), `${new Date().toISOString()} ${text}\n`);
+	} catch {
+		// Clipboard logging must not interrupt the app.
+	}
+}
 
 const gotTheLock = isTestEnv ? true : app.requestSingleInstanceLock();
 
@@ -379,13 +389,14 @@ function resumeClipboardWatcher() {
 	if (clipboardWatcherTimer || appState.config.floatingDrop?.clipboard === false ||
 		!appState.mainWindow || appState.mainWindow.isDestroyed()) return;
 
-	let readingClipboard = false;
 	clipboardWatcherTimer = setInterval(async () => {
 		if (!appState.mainWindow || appState.mainWindow.isDestroyed() || readingClipboard) return;
 		readingClipboard = true;
 
 		try {
+			const readStarted = Date.now();
 			const text = (await clipboard.readText()).trim();
+			const readMs = Date.now() - readStarted;
 			if (!text || text === lastClipboardText) return;
 
 			lastClipboardText = text;
@@ -405,6 +416,8 @@ function resumeClipboardWatcher() {
 
 			if (videoId) {
 				appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
+				clipboardPendingSince = Date.now();
+				appendClipboardLog(`readMs=${readMs} video found`);
 			}
 		} catch {
 			return;
@@ -498,6 +511,10 @@ function registerFloatingDropIpc() {
 	});
 	ipcMain.on("floating-drop:result", (event, result) => {
 		if (!fromMain(event) || !FLOATING_DROP_RESULTS.has(result)) return;
+		if (result === "added" && clipboardPendingSince > 0) {
+			appendClipboardLog("added after " + (Date.now() - clipboardPendingSince) + "ms");
+			clipboardPendingSince = 0;
+		}
 		appState.floatingDropWindow?.webContents.send("floating-drop:result", result);
 	});
 	ipcMain.on("floating-drop:add", (event, raw) => {
