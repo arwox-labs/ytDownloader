@@ -57,6 +57,7 @@
 			"./resources/**/*",
 			"./public/**/*",
 			"package.json",
+			"./build-info.json",
 			"./assets/**/*",
 			"./src/*.js",
 			"./ffmpeg/**/*",
