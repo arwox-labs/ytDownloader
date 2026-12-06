@@ -112,6 +112,40 @@ test("clipboard link is added to the basket automatically", async () => {
 	}
 });
 
+test("copied link twice adds one download", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		await openFloatingDrop(app, page, true);
+		await page.evaluate(() => { window.__mockStayInProgress = true; });
+		const downloadButtons = page.locator('#list > .item [id$="_close"]');
+
+		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipDup001"));
+		await page.waitForTimeout(1200);
+		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipDup001"));
+
+		await expect(downloadButtons.first()).toBeAttached({ timeout: 5000 });
+		// Let the clipboard watcher poll again after the second write.
+		await page.waitForTimeout(1200);
+		expect(await downloadButtons.count()).toBe(1);
+	} finally {
+		await app.close();
+	}
+});
+
+test("short youtube link from clipboard is accepted", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		await openFloatingDrop(app, page, true);
+		await page.evaluate(() => { window.__mockStayInProgress = true; });
+
+		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipShort02?t=15"));
+
+		await expect(page.locator('#list > .item [id$="_close"]')).toBeAttached({ timeout: 5000 });
+	} finally {
+		await app.close();
+	}
+});
+
 test("plain clipboard text is ignored", async () => {
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {

@@ -237,6 +237,7 @@ class YtDownloaderApp {
 			},
 			downloadControllers: new Map(),
 			downloadedItems: new Set(),
+			downloadedKeys: new Set(),
 			downloadQueue: [],
 			pausedJobs: new Map(),
 			activeJobs: new Map(),
@@ -3175,6 +3176,7 @@ class YtDownloaderApp {
 			this.state.pausedJobs.delete(randomId);
 			this._showDownloadSuccessUI(randomId, actualFilePath, job);
 			this.state.downloadedItems.add(randomId);
+			if (job?.url) this.state.downloadedKeys.add(batchUrlKey(job.url));
 			this._updateClearAllButton();
 		} else if (code !== null) {
 			this._handleDownloadError(
@@ -3301,6 +3303,7 @@ class YtDownloaderApp {
 		if (retryBtn && failedJob) {
 			retryBtn.onclick = () => {
 				this.state.downloadedItems.delete(randomId);
+				if (failedJob?.url) this.state.downloadedKeys.delete(batchUrlKey(failedJob.url));
 				this._updateClearAllButton();
 				if (
 					this.state.currentDownloads < this.state.maxActiveDownloads &&
@@ -3325,6 +3328,7 @@ class YtDownloaderApp {
 			};
 		}
 		this.state.downloadedItems.add(randomId);
+		if (failedJob?.url) this.state.downloadedKeys.add(batchUrlKey(failedJob.url));
 		this._updateClearAllButton();
 		if (isActive) {
 			this._processQueue();
@@ -4974,6 +4978,8 @@ class YtDownloaderApp {
 
 		// If it has been downloaded, remove from the set
 		this.state.downloadedItems.delete(id);
+		const removedJob = this.state.activeJobs.get(id) || this.state.pausedJobs.get(id);
+		if (removedJob?.url) this.state.downloadedKeys.delete(batchUrlKey(removedJob.url));
 
 		this._fadeAndRemoveItem(id);
 		this._updateClearAllButton();
@@ -5004,6 +5010,7 @@ class YtDownloaderApp {
 	_clearAllDownloaded() {
 		this.state.downloadedItems.forEach((id) => this._fadeAndRemoveItem(id));
 		this.state.downloadedItems.clear();
+		this.state.downloadedKeys.clear();
 		this._updateClearAllButton();
 	}
 
@@ -5441,17 +5448,32 @@ class YtDownloaderApp {
 	}
 
 	_addFloatingDrop(raw, autoStart) {
-		const url = parseFloatingDropUrl(raw);
+		const url = parseFloatingDropUrl(raw) || (() => {
+			if (typeof raw !== "string") return null;
+			try {
+				const candidate = new URL(raw.trim());
+				const id = candidate.hostname === "youtu.be"
+					? candidate.pathname.split("/").filter(Boolean)[0]
+					: candidate.hostname === "www.youtube.com" && candidate.pathname === "/watch"
+						? candidate.searchParams.get("v")
+						: null;
+				return id && /^[\w-]{10}$/.test(id)
+					? `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`
+					: null;
+			} catch {
+				return null;
+			}
+		})();
 		if (!url) {
 			ipcRenderer.send("floating-drop:result", "invalid");
 			return;
 		}
 		if (!this.state.isBatchRunning) this._readBatchInput();
 		const key = batchUrlKey(url);
-		const {batchQueue, activeJobs, downloadQueue, pausedJobs} = this.state;
+		const {batchQueue, activeJobs, downloadQueue, pausedJobs, downloadedKeys} = this.state;
 		const alreadyScheduled = [activeJobs.values(), downloadQueue, pausedJobs.values()]
 			.some((jobs) => Array.from(jobs).some((job) => job.url && batchUrlKey(job.url) === key));
-		if (batchQueue.has(key) || alreadyScheduled) {
+		if (batchQueue.has(key) || alreadyScheduled || downloadedKeys.has(key)) {
 			ipcRenderer.send("floating-drop:result", "duplicate");
 			return;
 		}

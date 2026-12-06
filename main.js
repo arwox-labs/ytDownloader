@@ -217,6 +217,8 @@ function createWindow() {
 
 	appState.mainWindow.on("resize", saveBounds);
 	appState.mainWindow.on("move", saveBounds);
+	appState.mainWindow.on("hide", pauseClipboardWatcher);
+	appState.mainWindow.on("show", resumeClipboardWatcher);
 
 	appState.mainWindow.on("maximize", () => {
 		appState.config.isMaximized = true;
@@ -230,6 +232,7 @@ function createWindow() {
 		if (!appState.isQuitting && appState.trayEnabled) {
 			event.preventDefault();
 			appState.mainWindow.hide();
+			pauseClipboardWatcher();
 			if (app.dock) app.dock.hide();
 		}
 	});
@@ -237,6 +240,7 @@ function createWindow() {
 	appState.mainWindow.webContents.on("did-start-loading", suspendFloatingDrop);
 	appState.mainWindow.webContents.on("render-process-gone", suspendFloatingDrop);
 	appState.mainWindow.on("closed", () => {
+		pauseClipboardWatcher();
 		appState.mainWindow = null;
 		appState.floatingDropReady = false;
 		appState.floatingDropCount = 0;
@@ -359,11 +363,23 @@ function updateFloatingDropWindow() {
 }
 
 function startClipboardWatcher() {
-	if (appState.config.floatingDrop?.clipboard === false) return;
+	resumeClipboardWatcher();
+}
+
+function pauseClipboardWatcher() {
+	if (clipboardWatcherTimer) {
+		clearInterval(clipboardWatcherTimer);
+		clipboardWatcherTimer = null;
+	}
+}
+
+function resumeClipboardWatcher() {
+	if (clipboardWatcherTimer || appState.config.floatingDrop?.clipboard === false ||
+		!appState.mainWindow || appState.mainWindow.isDestroyed()) return;
 
 	let readingClipboard = false;
 	clipboardWatcherTimer = setInterval(async () => {
-		if (!appState.mainWindow || readingClipboard) return;
+		if (!appState.mainWindow || appState.mainWindow.isDestroyed() || readingClipboard) return;
 		readingClipboard = true;
 
 		try {
@@ -371,10 +387,22 @@ function startClipboardWatcher() {
 			if (!text || text === lastClipboardText) return;
 
 			lastClipboardText = text;
-			const { hostname } = new URL(text);
+			const url = new URL(text);
+			const host = url.hostname.toLowerCase();
+			let videoId = null;
 
-			if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(hostname)) {
-				appState.mainWindow?.webContents.send("floating-drop:add", text, true);
+			if (host === "youtu.be") {
+				videoId = url.pathname.split("/").filter(Boolean)[0];
+			} else if (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(host)) {
+				if (url.pathname === "/watch") {
+					videoId = url.searchParams.get("v");
+				} else {
+					videoId = url.pathname.match(/^\/shorts\/([^/]+)/)?.[1];
+				}
+			}
+
+			if (videoId) {
+				appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
 			}
 		} catch {
 			return;
