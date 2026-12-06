@@ -2245,6 +2245,7 @@ class YtDownloaderApp {
 	_startDownload(job, existingId = null) {
 		this._ensureJobCommand(job);
 		this.state.currentDownloads++;
+		this._sendBasketQueue();
 		const randomId =
 			existingId || "item_" + Math.random().toString(36).substring(2, 12);
 
@@ -2778,6 +2779,7 @@ class YtDownloaderApp {
 				this._startDownload(nextJob, nextJob.queueId);
 			}
 		}
+		this._sendBasketQueue();
 	}
 
 	/**
@@ -3154,6 +3156,7 @@ class YtDownloaderApp {
 				this.state.currentDownloads - 1,
 			);
 		}
+		this._sendBasketQueue();
 
 		if (controller?.isPaused) {
 			if (wasActive) this._processQueue();
@@ -3207,6 +3210,7 @@ class YtDownloaderApp {
 				this.state.currentDownloads - 1,
 			);
 		}
+		this._sendBasketQueue();
 
 		if (controller?.isPaused) {
 			if (isActive) this._processQueue();
@@ -4973,7 +4977,9 @@ class YtDownloaderApp {
 
 		this._fadeAndRemoveItem(id);
 		this._updateClearAllButton();
-		ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
+		if (this.state.currentDownloads === 0) {
+			ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
+		}
 		this._sendBasketQueue();
 	}
 
@@ -5611,7 +5617,9 @@ class YtDownloaderApp {
 
 		this._updateEmptyStateUI();
 		this._showPopup(i18n.__("stop") || "Batch download stopped", false);
-		ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
+		if (this.state.currentDownloads === 0) {
+			ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
+		}
 		this._sendBasketQueue();
 	}
 
