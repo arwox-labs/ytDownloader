@@ -396,6 +396,11 @@ function registerFloatingDropIpc() {
 	});
 	ipcMain.on("floating-drop:progress", (event, payload) => {
 		if (!fromMain(event)) return;
+		if (payload?.idle === true) {
+			appState.floatingDropProgress = null;
+			appState.floatingDropWindow?.webContents.send("floating-drop:progress", null);
+			return;
+		}
 		const percent = Number(payload?.percent);
 		const speed = typeof payload?.speed === "string" ? payload.speed.slice(0, 16) : "";
 		const done = payload?.done === true;

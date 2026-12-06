@@ -4971,6 +4971,7 @@ class YtDownloaderApp {
 
 		this._fadeAndRemoveItem(id);
 		this._updateClearAllButton();
+		ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
 	}
 
 	/**
@@ -5604,6 +5605,7 @@ class YtDownloaderApp {
 
 		this._updateEmptyStateUI();
 		this._showPopup(i18n.__("stop") || "Batch download stopped", false);
+		ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
 	}
 
 	validateUrl(rawUrl) {

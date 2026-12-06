@@ -146,3 +146,30 @@ test("stopping batch preparation retains its pending link for the next Start", a
 		await app.close();
 	}
 });
+
+test("cancelling a download resets the basket indicator", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, true);
+		await page.evaluate(() => { window.__mockStayInProgress = true; });
+		await dropLinks(overlay, [["text/plain", firstVideo]]);
+		await expect(page.locator('button[id$="_close"]')).toBeAttached();
+		await expect(overlay.locator("#fdNumber")).toHaveText("50%");
+
+		await page.evaluate(() => window.electronAPI.ipcRenderer.send("floating-drop:progress", {
+			percent: 42, speed: "2.4M", done: false,
+		}));
+		await expect(overlay.locator("#fdNumber")).toHaveText("42%");
+
+		await page.evaluate(() => {
+			const btn = document.querySelector('[id$="_close"]');
+			if (btn) btn.click();
+		});
+		await expect(overlay.locator("#fdNumber")).toHaveText("0");
+		await expect.poll(() => overlay.locator("#fdFill").evaluate(
+			(fill) => getComputedStyle(fill).width,
+		)).toBe("0px");
+	} finally {
+		await app.close();
+	}
+});
