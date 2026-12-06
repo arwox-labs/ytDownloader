@@ -61,7 +61,7 @@ test("floating drop collects unique links and opens Multiple without downloading
 
 		await dropLinks(overlay, [["text/plain", secondVideo]]);
 		await expect(count).toHaveText("2");
-		await overlay.locator(".basket").evaluate((element) => element.click());
+		await overlay.locator(".basket").evaluate((element) => element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
 		await expect(page.locator("#multipleModeSection")).toBeVisible();
 		await expect(page.locator("#batchUrlsInput")).toHaveValue(firstVideo + "\n" + secondVideo);
 		expect(await page.evaluate(() => window.__executedCommands)).toEqual([]);
@@ -87,6 +87,62 @@ test("floating drop auto-start submits burst links once each without expanding a
 		for (const args of commands) expect(args).toContain("--no-playlist");
 		await expect(overlay.locator("#fdNumber")).toHaveText("0");
 		await expect(page.locator("#multipleModeSection")).toBeHidden();
+	} finally {
+		await app.close();
+	}
+});
+
+test("widget ignores a single click and opens the main window on double click", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, false);
+		const basket = overlay.locator(".basket");
+		await basket.evaluate((element) => element.click());
+		await expect(page.locator("#multipleModeSection")).toBeHidden({ timeout: 500 });
+		await basket.evaluate((element) => element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+		await expect(page.locator("#multipleModeSection")).toBeVisible();
+	} finally {
+		await app.close();
+	}
+});
+
+test("widget prevents the default right click and asks for the native menu", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, false);
+		const prevented = await overlay.locator(".basket").evaluate((element) => {
+			const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+			element.dispatchEvent(event);
+			return event.defaultPrevented;
+		});
+		expect(prevented).toBe(true);
+	} finally {
+		await app.close();
+	}
+});
+
+test("widget styles have rounded corners and no box shadow", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, false);
+		const styles = await overlay.evaluate(() => {
+			const basket = document.querySelector(".basket");
+			const computed = getComputedStyle(basket);
+			return { boxShadow: computed.boxShadow, borderRadius: computed.borderRadius };
+		});
+		expect(styles.boxShadow).toBe("none");
+		expect(styles.borderRadius).toBe("12px");
+	} finally {
+		await app.close();
+	}
+});
+
+test("widget body is draggable everywhere and the grip is not the only drag region", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, false);
+		const appRegion = await overlay.evaluate(() => getComputedStyle(document.querySelector(".basket")).webkitAppRegion);
+		expect(appRegion).toBe("drag");
 	} finally {
 		await app.close();
 	}
@@ -162,7 +218,7 @@ test("collect links dropped during a manual run remain pending until the next St
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
 		const overlay = await openFloatingDrop(app, page, false);
-		await overlay.locator(".basket").evaluate((element) => element.click());
+		await overlay.locator(".basket").evaluate((element) => element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
 		await page.locator("#batchUrlsInput").fill(firstVideo);
 		await clearExecutedCommands(page);
 		const start = page.locator("#startBatchBtn");
@@ -186,7 +242,7 @@ test("stopping batch preparation retains its pending link for the next Start", a
 		const overlay = await openFloatingDrop(app, page, false);
 		await dropLinks(overlay, [["text/plain", firstVideo]]);
 		await expect(overlay.locator("#fdNumber")).toHaveText("1");
-		await overlay.locator(".basket").evaluate((element) => element.click());
+		await overlay.locator(".basket").evaluate((element) => element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
 		await expect(page.locator("#multipleModeSection")).toBeVisible();
 		await clearExecutedCommands(page);
 		await page.evaluate(() => { window.__mockMetadataDelay = 10000; });

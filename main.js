@@ -333,6 +333,8 @@ function updateFloatingDropWindow() {
 		show: false,
 		frame: false,
 		transparent: true,
+		hasShadow: false,
+		roundedCorners: false,
 		resizable: false,
 		alwaysOnTop: true,
 		skipTaskbar: true,
@@ -452,6 +454,10 @@ function registerFloatingDropIpc() {
 		if (!fromOverlay(event)) return;
 		appState.floatingDropWindowReady = true;
 		updateFloatingDropWindow();
+	});
+	ipcMain.on("floating-drop:menu", (event) => {
+		if (!fromOverlay(event)) return;
+		Menu.buildFromTemplate([{ label: "Exit", click: () => app.quit() }]).popup({ window: appState.floatingDropWindow });
 	});
 	ipcMain.on("floating-drop:count", (event, count) => {
 		if (!fromMain(event) || !Number.isSafeInteger(count) || count < 0) return;
