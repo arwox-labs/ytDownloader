@@ -1,5 +1,8 @@
 # Releases
 
+There are 0 published releases. There is 1 draft release, `floating-drop-afe7d6a`, with 0 files.
+The automatic workflow has not been run manually yet.
+
 ## Current release process
 
 Releases are manual. Build the app on Windows, then attach the `.exe` file to the release by hand.
