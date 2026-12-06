@@ -4,6 +4,17 @@ const path = require("node:path");
 
 const isWindows = process.platform === "win32";
 const projectRoot = path.resolve(__dirname, "..");
+const data = {
+	version: require("../package.json").version,
+	commit: "unknown",
+	builtAt: new Date().toISOString(),
+};
+try {
+	data.commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: projectRoot }).toString().trim();
+} catch {
+	data.commit = "unknown";
+}
+fs.writeFileSync(path.join(projectRoot, "build-info.json"), `${JSON.stringify(data, null, 2)}\n`);
 const releaseDir = path.join(projectRoot, "release");
 const portableExe = "YTDownloader_Portable.exe";
 const maxRetries = 10;

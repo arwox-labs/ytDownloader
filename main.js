@@ -18,6 +18,13 @@ const path = require("path");
 const DownloadHistory = require("./src/history");
 const { platform, homedir } = require("os");
 
+let buildInfo = null;
+try {
+	buildInfo = require("./build-info.json");
+} catch (_) {
+	buildInfo = null;
+}
+
 process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = "true";
 
 if (process.platform === "darwin") {
@@ -69,6 +76,9 @@ function formatMainLogArg(arg) {
 		origMainConsole[level](...args);
 		try {
 			const message = args.map(formatMainLogArg).join(" ");
+			if (process.argv.includes("--log-file")) {
+				appendFileSync(path.join(app.getPath("userData"), "main.log"), `${new Date().toISOString()} ${level}: ${message}\n`);
+			}
 			const entry = {
 			time: new Date().toLocaleTimeString(),
 			level,
@@ -172,6 +182,7 @@ app.on("window-all-closed", () => {
  */
 async function initialize() {
 	await Promise.all([loadConfiguration(), loadTranslations()]);
+	console.log("Build:", app.getVersion(), "commit:", buildInfo?.commit || "unknown", "built:", buildInfo?.builtAt || "unknown");
 
 	registerIpcHandlers();
 	registerAutoUpdaterEvents();
@@ -209,6 +220,9 @@ function createWindow() {
 			backgroundThrottling: false,
 		},
 	});
+	if (process.argv.includes("--devtools")) {
+		appState.mainWindow.webContents.openDevTools();
+	}
 
 	appState.mainWindow.loadFile("html/index.html");
 
@@ -433,7 +447,7 @@ async function resumeClipboardWatcher() {
 		} finally {
 			readingClipboard = false;
 		}
-	}, 250);
+	}, 100);
 }
 
 function registerFloatingDropIpc() {

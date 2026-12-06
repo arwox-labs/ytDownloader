@@ -22,3 +22,12 @@ The command creates `release/YTDownloader_Portable.exe`.
 - A link is not downloaded again when its file and history entry both exist. If you delete the file or its history entry, the app accepts the link again.
 - The progress bar shows the total percentage for the whole batch. It does not go down.
 - Canceling a batch resets the counters.
+
+## Debugging
+
+- Run `npm run debug` to start the app with the Node inspector on port 5858.
+- Run `npm start -- --devtools` to open DevTools for the main window.
+- Run `npm start -- --log-file` to write the main process log to `%APPDATA%\ytdownloader\main.log` on Windows. On other systems, the log is in the user data folder.
+- The basket log is `clipboard.log` in the same folder. It shows how long the clipboard read took and how long the link took to reach the basket.
+- A failed download writes its exit code and the end of the yt-dlp output to `ytdlp.log` in the same folder.
+- Every build writes `build-info.json` next to the project files. The startup log line `Build:` shows the version, the git commit, and the build time, so you always know which build you are running.
