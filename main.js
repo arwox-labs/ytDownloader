@@ -95,6 +95,7 @@ const appState = {
 	floatingDropReady: false,
 	floatingDropWindowReady: false,
 	floatingDropCount: 0,
+	floatingDropQueue: null,
 	floatingDropProgress: null,
 	/** @type {Tray | null} */
 	tray: null,
@@ -234,6 +235,7 @@ function createWindow() {
 		appState.mainWindow = null;
 		appState.floatingDropReady = false;
 		appState.floatingDropCount = 0;
+		appState.floatingDropQueue = null;
 		appState.floatingDropWindow?.destroy();
 	});
 }
@@ -272,6 +274,7 @@ function repositionFloatingDrop() {
 function suspendFloatingDrop() {
 	appState.floatingDropReady = false;
 	appState.floatingDropCount = 0;
+	appState.floatingDropQueue = null;
 	appState.floatingDropWindow?.hide();
 }
 
@@ -283,6 +286,7 @@ function syncFloatingDropWindow() {
 		count,
 		opacity,
 		progress: appState.floatingDropProgress,
+		queue: appState.floatingDropQueue,
 		labels: {
 			title: i18n("floatingDropTitle"),
 			open: i18n("floatingDropOpen"),
@@ -393,6 +397,23 @@ function registerFloatingDropIpc() {
 		if (!fromMain(event) || !Number.isSafeInteger(count) || count < 0) return;
 		appState.floatingDropCount = count;
 		syncFloatingDropWindow();
+	});
+	ipcMain.on("floating-drop:queue", (event, queue) => {
+		if (!fromMain(event)) return;
+		const toCount = (value) =>
+			Number.isSafeInteger(value) && value >= 0 ? value : 0;
+		appState.floatingDropQueue =
+			queue && typeof queue === "object"
+				? {
+						waiting: toCount(queue.waiting),
+						active: toCount(queue.active),
+						done: toCount(queue.done),
+					}
+				: null;
+		appState.floatingDropWindow?.webContents.send(
+			"floating-drop:queue",
+			appState.floatingDropQueue,
+		);
 	});
 	ipcMain.on("floating-drop:progress", (event, payload) => {
 		if (!fromMain(event)) return;

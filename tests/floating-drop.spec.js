@@ -173,3 +173,39 @@ test("cancelling a download resets the basket indicator", async () => {
 		await app.close();
 	}
 });
+
+test("basket shows queue counters and clears them", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, true);
+		const waiting = overlay.locator("#fdWaiting b");
+		const active = overlay.locator("#fdActive b");
+		const done = overlay.locator("#fdDone b");
+		const showNonzeroCounters = async () => {
+			await page.evaluate(() => window.electronAPI.ipcRenderer.send("floating-drop:queue", {
+				waiting: 3, active: 2, done: 1,
+			}));
+			await expect(waiting).toHaveText("3");
+			await expect(active).toHaveText("2");
+			await expect(done).toHaveText("1");
+		};
+
+		await showNonzeroCounters();
+		await page.evaluate(() => window.electronAPI.ipcRenderer.send("floating-drop:queue", {
+			waiting: 0, active: 0, done: 0,
+		}));
+		await expect(waiting).toHaveText("0");
+		await expect(active).toHaveText("0");
+		await expect(done).toHaveText("0");
+
+		await showNonzeroCounters();
+		await page.evaluate(() => window.electronAPI.ipcRenderer.send("floating-drop:queue", {
+			waiting: -5, active: "x", done: null,
+		}));
+		await expect(waiting).toHaveText("0");
+		await expect(active).toHaveText("0");
+		await expect(done).toHaveText("0");
+	} finally {
+		await app.close();
+	}
+});

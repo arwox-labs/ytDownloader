@@ -4698,6 +4698,7 @@ class YtDownloaderApp {
 			if (statusEl) statusEl.textContent = i18n.__("processing") || "Processing...";
 			ipcRenderer.send("progress", 0);
 			ipcRenderer.send("floating-drop:progress", { percent: 100, speed: "", done: true });
+			this._sendBasketQueue();
 
 			return;
 		}
@@ -4725,6 +4726,7 @@ class YtDownloaderApp {
 				speed: progress?.currentSpeed ? `${progress.currentSpeed}` : "",
 				done: false,
 			});
+			this._sendBasketQueue();
 			ipcRenderer.send("progress", progress.percent / 100);
 		}
 	}
@@ -4972,6 +4974,7 @@ class YtDownloaderApp {
 		this._fadeAndRemoveItem(id);
 		this._updateClearAllButton();
 		ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
+		this._sendBasketQueue();
 	}
 
 	/**
@@ -5420,6 +5423,7 @@ class YtDownloaderApp {
 		}
 		this.state.batchQueue = next;
 		ipcRenderer.send("floating-drop:count", next.size);
+		this._sendBasketQueue();
 	}
 
 	_renderBatchInput() {
@@ -5427,6 +5431,7 @@ class YtDownloaderApp {
 		const queue = this.state.batchQueue;
 		if (textarea) textarea.value = Array.from(queue.values(), ({url}) => url).join("\n");
 		ipcRenderer.send("floating-drop:count", queue.size);
+		this._sendBasketQueue();
 	}
 
 	_addFloatingDrop(raw, autoStart) {
@@ -5449,6 +5454,7 @@ class YtDownloaderApp {
 		const textarea = $("batchUrlsInput");
 		if (textarea) textarea.value = [textarea.value.trimEnd(), url].filter(Boolean).join("\n");
 		ipcRenderer.send("floating-drop:count", batchQueue.size);
+		this._sendBasketQueue();
 		ipcRenderer.send("floating-drop:result", "added");
 		if (autoStart) void this._drainBatchQueue(true);
 	}
@@ -5606,6 +5612,18 @@ class YtDownloaderApp {
 		this._updateEmptyStateUI();
 		this._showPopup(i18n.__("stop") || "Batch download stopped", false);
 		ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
+		this._sendBasketQueue();
+	}
+
+	/**
+	 * Sends queue counters (waiting, active, done) to the floating basket.
+	 */
+	_sendBasketQueue() {
+		ipcRenderer.send("floating-drop:queue", {
+			waiting: this.state.downloadQueue.length,
+			active: this.state.currentDownloads,
+			done: this.state.downloadedItems.size,
+		});
 	}
 
 	validateUrl(rawUrl) {

@@ -6,6 +6,9 @@ const fdSpeed = document.getElementById("fdSpeed");
 const fdTrack = document.getElementById("fdTrack");
 const fdFill = fdTrack.querySelector("#fdFill");
 const fdGrip = document.getElementById("fdGrip");
+const fdWaiting = document.getElementById("fdWaiting");
+const fdActive = document.getElementById("fdActive");
+const fdDone = document.getElementById("fdDone");
 
 const icons = {
 	accepted: {
@@ -27,6 +30,7 @@ const icons = {
 
 let count = 0;
 let progress = null;
+let queue = null;
 let activeIcon;
 let iconTimer;
 
@@ -44,6 +48,13 @@ function showIcon(name) {
 	activeIcon = name;
 	fdIcon.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${shape}</svg>`;
 	if (duration) iconTimer = setTimeout(clearIcon, duration);
+}
+
+function renderQueue() {
+	const toText = (value) => (Number.isInteger(value) && value >= 0 ? String(value) : "0");
+	fdWaiting.querySelector("b").textContent = toText(queue?.waiting);
+	fdActive.querySelector("b").textContent = toText(queue?.active);
+	fdDone.querySelector("b").textContent = toText(queue?.done);
 }
 
 function render() {
@@ -71,8 +82,10 @@ function updateProgress(nextProgress, isProgressEvent = false) {
 
 basket.onState((state) => {
 	count = state.count;
+	queue = state.queue ?? null;
 	document.documentElement.style.setProperty("--basket-opacity", String(state.opacity));
 	updateProgress(state.progress);
+	renderQueue();
 });
 
 basket.onResult((result) => {
@@ -80,6 +93,11 @@ basket.onResult((result) => {
 });
 
 basket.onProgress?.((nextProgress) => updateProgress(nextProgress, true));
+
+basket.onQueue?.((nextQueue) => {
+	queue = nextQueue;
+	renderQueue();
+});
 
 target.addEventListener("click", (event) => {
 	if (!fdGrip.contains(event.target)) basket.open();
