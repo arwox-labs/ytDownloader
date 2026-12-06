@@ -16,6 +16,7 @@ import {
 	scrollItemIntoView,
 	parseCustomArgs,
 } from "./utils.js";
+import {batchUrlKey, parseFloatingDropUrl} from "./floating-drop-url.js";
 import {selectVideo, selectAudio} from "./index.js";
 
 const {
@@ -240,7 +241,7 @@ class YtDownloaderApp {
 			pausedJobs: new Map(),
 			activeJobs: new Map(),
 			mode: "single",
-			batchQueue: [],
+			batchQueue: new Map(),
 			batchPreset: {
 				type: "video",
 				quality: "1080",
@@ -318,6 +319,8 @@ class YtDownloaderApp {
 			this._updateAutoModeUI();
 			this._updateEmptyStateUI();
 			this.isInitialized = true;
+			ipcRenderer.send("floating-drop:ready");
+			this._readBatchInput();
 		} catch (error) {
 			console.error("Initialization failed:", error);
 			$(CONSTANTS.DOM_IDS.INCORRECT_MSG).textContent = error.message;
@@ -1499,12 +1502,23 @@ class YtDownloaderApp {
 			);
 
 		// Batch controls listeners
+		$("batchUrlsInput")?.addEventListener("input", () => this._readBatchInput());
+		ipcRenderer.on("floating-drop:add", (_event, raw, autoStart) => {
+			this._addFloatingDrop(raw, autoStart === true);
+		});
+		ipcRenderer.on("floating-drop:open", () => {
+			window.switchView("view-home");
+			this._switchHomeMode("multiple");
+		});
 		document
 			.getElementById("pasteBatchClipboardBtn")
 			?.addEventListener("click", async () => {
 				const text = await clipboard.readText();
 				const textarea = document.getElementById("batchUrlsInput");
-				if (textarea) textarea.value = text;
+				if (textarea && !this.state.isBatchRunning) {
+					textarea.value = text;
+					this._readBatchInput();
+				}
 			});
 		document
 			.getElementById("startBatchBtn")
@@ -2097,9 +2111,10 @@ class YtDownloaderApp {
 	/**
 	 * Executes yt-dlp to get video metadata in JSON format.
 	 * @param {string} url The video URL.
+	 * @param {{timeoutMs?: number, signal?: AbortSignal}} options An optional deadline and cancellation signal.
 	 * @returns {Promise<object>} A promise that resolves with the parsed JSON metadata.
 	 */
-	_fetchVideoMetadata(url) {
+	_fetchVideoMetadata(url, {timeoutMs = 0, signal} = {}) {
 		return new Promise((resolve, reject) => {
 			const {proxy} = this.state.preferences;
 			const args = [
@@ -2131,11 +2146,33 @@ class YtDownloaderApp {
 				}
 			};
 			window.addEventListener("beforeunload", onBeforeUnload);
+			let interrupted = false;
+			const cleanup = () => {
+				clearTimeout(deadline);
+				signal?.removeEventListener("abort", onAbort);
+				window.removeEventListener("beforeunload", onBeforeUnload);
+			};
+			const interrupt = (message) => {
+				interrupted = true;
+				cleanup();
+				reject(new Error(message));
+				onBeforeUnload();
+			};
+			const onAbort = () => interrupt("yt-dlp metadata request cancelled");
+			const deadline = timeoutMs
+				? setTimeout(() => interrupt("yt-dlp metadata request timed out"), timeoutMs)
+				: null;
+			signal?.addEventListener("abort", onAbort, {once: true});
+			if (signal?.aborted) onAbort();
 
-			console.log(
-				"Spawned yt-dlp with args:",
-				process.ytDlpProcess.spawnargs.join(" "),
-			);
+			if (signal) {
+				console.log("Started yt-dlp batch metadata lookup");
+			} else {
+				console.log(
+					"Spawned yt-dlp with args:",
+					process.ytDlpProcess.spawnargs.join(" "),
+				);
+			}
 
 			let stdout = "";
 			let stderr = "";
@@ -2146,10 +2183,15 @@ class YtDownloaderApp {
 			process.ytDlpProcess.stderr.on("data", (data) => (stderr += data));
 
 			process.on("close", () => {
-				window.removeEventListener("beforeunload", onBeforeUnload);
+				cleanup();
+				if (interrupted) return;
 				if (stdout) {
 					try {
 						const metadata = JSON.parse(stdout);
+						if (signal) {
+							resolve(metadata);
+							return;
+						}
 						const randomId =
 							"meta_" + Math.random().toString(36).substring(2, 10);
 						const safeId = (metadata.id || "video").replace(
@@ -2189,7 +2231,7 @@ class YtDownloaderApp {
 			});
 
 			process.on("error", (err) => {
-				window.removeEventListener("beforeunload", onBeforeUnload);
+				cleanup();
 				reject(err);
 			});
 		});
@@ -2203,6 +2245,7 @@ class YtDownloaderApp {
 	_startDownload(job, existingId = null) {
 		this._ensureJobCommand(job);
 		this.state.currentDownloads++;
+		this._sendBasketQueue();
 		const randomId =
 			existingId || "item_" + Math.random().toString(36).substring(2, 12);
 
@@ -2283,10 +2326,14 @@ class YtDownloaderApp {
 		};
 		window.addEventListener("beforeunload", onBeforeUnload);
 
-		console.log(
-			"Spawned yt-dlp with args:",
-			downloadProcess.ytDlpProcess.spawnargs.join(" "),
-		);
+		if (job.isBatch) {
+			console.log("Started yt-dlp batch download");
+		} else {
+			console.log(
+				"Spawned yt-dlp with args:",
+				downloadProcess.ytDlpProcess.spawnargs.join(" "),
+			);
+		}
 
 		let actualFilePath = "";
 		downloadProcess.ytDlpProcess.stdout.on("data", (data) => {
@@ -2732,6 +2779,7 @@ class YtDownloaderApp {
 				this._startDownload(nextJob, nextJob.queueId);
 			}
 		}
+		this._sendBasketQueue();
 	}
 
 	/**
@@ -3108,6 +3156,7 @@ class YtDownloaderApp {
 				this.state.currentDownloads - 1,
 			);
 		}
+		this._sendBasketQueue();
 
 		if (controller?.isPaused) {
 			if (wasActive) this._processQueue();
@@ -3161,6 +3210,7 @@ class YtDownloaderApp {
 				this.state.currentDownloads - 1,
 			);
 		}
+		this._sendBasketQueue();
 
 		if (controller?.isPaused) {
 			if (isActive) this._processQueue();
@@ -4651,6 +4701,8 @@ class YtDownloaderApp {
 			if (speedEl) speedEl.textContent = "";
 			if (statusEl) statusEl.textContent = i18n.__("processing") || "Processing...";
 			ipcRenderer.send("progress", 0);
+			ipcRenderer.send("floating-drop:progress", { percent: 100, speed: "", done: true });
+			this._sendBasketQueue();
 
 			return;
 		}
@@ -4673,6 +4725,12 @@ class YtDownloaderApp {
 		if (hasValidPercent) {
 			fillEl.style.width = `${progress.percent}%`;
 			fillEl.dataset.lastPercent = String(progress.percent);
+			ipcRenderer.send("floating-drop:progress", {
+				percent: Math.round(progress.percent),
+				speed: progress?.currentSpeed ? `${progress.currentSpeed}` : "",
+				done: false,
+			});
+			this._sendBasketQueue();
 			ipcRenderer.send("progress", progress.percent / 100);
 		}
 	}
@@ -4919,6 +4977,10 @@ class YtDownloaderApp {
 
 		this._fadeAndRemoveItem(id);
 		this._updateClearAllButton();
+		if (this.state.currentDownloads === 0) {
+			ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
+		}
+		this._sendBasketQueue();
 	}
 
 	/**
@@ -5356,126 +5418,177 @@ class YtDownloaderApp {
 		return [...new Set(urls)];
 	}
 
-	/**
-	 * Executes batch downloads one by one from textarea or clipboard text.
-	 */
-	async _startBatchDownloads() {
-		if (this.state.isBatchRunning) return;
+	_readBatchInput() {
+		const urls = this._extractUrlsFromString($("batchUrlsInput")?.value);
+		const previous = this.state.batchQueue;
+		const next = new Map();
+		for (const url of urls) {
+			const key = batchUrlKey(url);
+			const stored = previous.get(key);
+			if (!next.has(key)) next.set(key, {url, autoStart: stored?.url === url && stored.autoStart});
+		}
+		this.state.batchQueue = next;
+		ipcRenderer.send("floating-drop:count", next.size);
+		this._sendBasketQueue();
+	}
 
-		this._clearError();
+	_renderBatchInput() {
+		const textarea = $("batchUrlsInput");
+		const queue = this.state.batchQueue;
+		if (textarea) textarea.value = Array.from(queue.values(), ({url}) => url).join("\n");
+		ipcRenderer.send("floating-drop:count", queue.size);
+		this._sendBasketQueue();
+	}
 
-		const textarea = document.getElementById("batchUrlsInput");
-		const text = textarea ? textarea.value : "";
-		const urls = this._extractUrlsFromString(text);
-
-		if (urls.length === 0) {
-			this._showPopup(
-				i18n.__("invalidUrl") || "No valid URLs found",
-				true,
-			);
+	_addFloatingDrop(raw, autoStart) {
+		const url = parseFloatingDropUrl(raw);
+		if (!url) {
+			ipcRenderer.send("floating-drop:result", "invalid");
+			return;
+		}
+		if (!this.state.isBatchRunning) this._readBatchInput();
+		const key = batchUrlKey(url);
+		const {batchQueue, activeJobs, downloadQueue, pausedJobs} = this.state;
+		const alreadyScheduled = [activeJobs.values(), downloadQueue, pausedJobs.values()]
+			.some((jobs) => Array.from(jobs).some((job) => job.url && batchUrlKey(job.url) === key));
+		if (batchQueue.has(key) || alreadyScheduled) {
+			ipcRenderer.send("floating-drop:result", "duplicate");
 			return;
 		}
 
+		batchQueue.set(key, {url, autoStart});
+		const textarea = $("batchUrlsInput");
+		if (textarea) textarea.value = [textarea.value.trimEnd(), url].filter(Boolean).join("\n");
+		ipcRenderer.send("floating-drop:count", batchQueue.size);
+		this._sendBasketQueue();
+		ipcRenderer.send("floating-drop:result", "added");
+		if (autoStart) void this._drainBatchQueue(true);
+	}
+
+	async _startBatchDownloads() {
+		if (this.state.isBatchRunning) return;
+		this._readBatchInput();
+		if (!this.state.batchQueue.size) {
+			this._showPopup(i18n.__("invalidUrl") || "No valid URLs found", true);
+			return;
+		}
+		await this._drainBatchQueue(false);
+	}
+
+	async _drainBatchQueue(automaticOnly) {
+		if (this.state.isBatchRunning) return;
 		this.state.isBatchRunning = true;
 		this.state.isBatchCancelled = false;
+		const approved = new Set(automaticOnly ? [] : this.state.batchQueue.keys());
+		const controller = new AbortController();
+		this.batchPreparation = controller;
+		this._clearError();
 
-		const startBtn = document.getElementById("startBatchBtn");
-		const stopBtn = document.getElementById("stopBatchBtn");
-
+		const startBtn = $("startBatchBtn");
+		const stopBtn = $("stopBatchBtn");
+		const textarea = $("batchUrlsInput");
 		if (startBtn) startBtn.style.display = "none";
 		if (stopBtn) stopBtn.style.display = "inline-flex";
 		if (textarea) textarea.disabled = true;
 
-		await this._loadSettings("https://youtube.com", false);
-
 		try {
-			for (const url of urls) {
-				if (this.state.isBatchCancelled) {
-					console.log("Batch process cancelled by user.");
-					break;
-				}
-
-				let title = url;
-				let thumbnail = "";
-				let channel = "";
-				let duration = null;
-
-				try {
-					const meta = await this._fetchVideoMetadata(url);
-					if (meta && meta.title) title = meta.title;
-					if (meta && meta.thumbnail) thumbnail = meta.thumbnail;
-					if (meta && meta.channel) channel = meta.channel;
-					if (meta?.duration && meta.duration > 0)
-						duration = Math.ceil(meta.duration);
-				} catch (e) {
-					console.warn(
-						"Failed fetching meta for batch item:",
-						url,
-						e,
-					);
-				}
-
-				if (this.state.isBatchCancelled) break;
-
-				const preset = this.state.batchPreset;
-				const downloadJob = {
-					type: preset.type,
-					url: url,
-					title: title,
-					channel: channel,
-					thumbnail: thumbnail,
-					duration: duration,
-					isBatch: true,
-					options: {
-						rangeCmd: "",
-						rangeOption: "",
-						subs: "",
-						subLangs: "",
-					},
-					presetQuality: preset.quality,
-					presetFormat: preset.format,
-					videoCodec:
-						this.state.preferences?.videoCodec ||
-						localStorage.getItem(
-							CONSTANTS.LOCAL_STORAGE_KEYS.PREFERRED_VIDEO_CODEC,
-						) ||
-						"avc1",
-					uiSnapshot: {
-						videoFormat: preset.quality,
-						audioForVideoFormat: "best",
-						audioFormat: preset.format,
-						extractFormat: preset.format,
-						extractQuality: "0",
-						compatibleMode:
-							$(CONSTANTS.DOM_IDS.COMPATIBLE_MODE_CHECKED)?.checked || false,
-					},
-					customArgs: this._getCustomArgs(),
-				};
-
-				if (
-					this.state.currentDownloads < this.state.maxActiveDownloads
-				) {
-					this._startDownload(downloadJob);
-				} else {
-					this._queueDownload(downloadJob);
-				}
-
+			await this._loadSettings("https://youtube.com", false);
+			while (!this.state.isBatchCancelled) {
+				const next = Array.from(this.state.batchQueue).find(
+					([key, entry]) => approved.has(key) || entry.autoStart,
+				);
+				if (!next) break;
+				const [key, {url}] = next;
+				if (!await this._submitBatchUrl(url, controller.signal)) break;
+				this.state.batchQueue.delete(key);
+				this._renderBatchInput();
 				await new Promise((resolve) => setTimeout(resolve, 300));
 			}
-		} catch (err) {
-			console.error("Batch download error:", err);
+		} catch (error) {
+			console.error("Could not submit batch downloads:", error.name);
+			this._showPopup(i18n.__("errorNetworkOrUrl"), true);
 		} finally {
+			this.batchPreparation = null;
 			this.state.isBatchRunning = false;
 			if (startBtn) startBtn.style.display = "inline-flex";
 			if (stopBtn) stopBtn.style.display = "none";
-			if (textarea) {
-				textarea.disabled = false;
-				if (!this.state.isBatchCancelled) {
-					textarea.value = "";
-				}
-			}
+			if (textarea) textarea.disabled = false;
 			this._updateEmptyStateUI();
+			if (controller.signal.aborted && [...this.state.batchQueue.values()].some((entry) => entry.autoStart)) {
+				void this._drainBatchQueue(true);
+			}
 		}
+	}
+
+	/**
+	 * @param {string} url
+	 * @param {AbortSignal} signal
+	 */
+	async _submitBatchUrl(url, signal) {
+		let title = url;
+		let thumbnail = "";
+		let channel = "";
+		let duration = null;
+
+		try {
+			const meta = await this._fetchVideoMetadata(url, {timeoutMs: 30000, signal});
+			if (meta && meta.title) title = meta.title;
+			if (meta && meta.thumbnail) thumbnail = meta.thumbnail;
+			if (meta && meta.channel) channel = meta.channel;
+			if (meta?.duration && meta.duration > 0)
+				duration = Math.ceil(meta.duration);
+		} catch {
+			if (signal.aborted) return false;
+			console.warn(
+				"Batch metadata lookup failed. Download will use the URL.",
+			);
+		}
+
+		if (this.state.isBatchCancelled) return false;
+
+		const preset = this.state.batchPreset;
+		const downloadJob = {
+			type: preset.type,
+			url: url,
+			title: title,
+			channel: channel,
+			thumbnail: thumbnail,
+			duration: duration,
+			isBatch: true,
+			options: {
+				rangeCmd: "",
+				rangeOption: "",
+				subs: "",
+				subLangs: "",
+			},
+			presetQuality: preset.quality,
+			presetFormat: preset.format,
+			videoCodec:
+				this.state.preferences?.videoCodec ||
+				localStorage.getItem(
+					CONSTANTS.LOCAL_STORAGE_KEYS.PREFERRED_VIDEO_CODEC,
+				) ||
+				"avc1",
+			uiSnapshot: {
+				videoFormat: preset.quality,
+				audioForVideoFormat: "best",
+				audioFormat: preset.format,
+				extractFormat: preset.format,
+				extractQuality: "0",
+				compatibleMode:
+					$(CONSTANTS.DOM_IDS.COMPATIBLE_MODE_CHECKED)?.checked || false,
+			},
+			customArgs: this._getCustomArgs(),
+		};
+
+		if (
+			this.state.currentDownloads < this.state.maxActiveDownloads
+		) {
+			this._startDownload(downloadJob);
+		} else {
+			this._queueDownload(downloadJob);
+		}
+		return true;
 	}
 
 	/**
@@ -5483,7 +5596,8 @@ class YtDownloaderApp {
 	 */
 	_stopBatchDownloads() {
 		this.state.isBatchCancelled = true;
-		this.state.isBatchRunning = false;
+		for (const entry of this.state.batchQueue.values()) entry.autoStart = false;
+		this.batchPreparation?.abort();
 
 		this.state.downloadControllers.forEach((controller) => {
 			if (controller.isBatch) {
@@ -5501,16 +5615,23 @@ class YtDownloaderApp {
 			return true;
 		});
 
-		const startBtn = document.getElementById("startBatchBtn");
-		const stopBtn = document.getElementById("stopBatchBtn");
-		const textarea = document.getElementById("batchUrlsInput");
-
-		if (startBtn) startBtn.style.display = "inline-flex";
-		if (stopBtn) stopBtn.style.display = "none";
-		if (textarea) textarea.disabled = false;
-
 		this._updateEmptyStateUI();
 		this._showPopup(i18n.__("stop") || "Batch download stopped", false);
+		if (this.state.currentDownloads === 0) {
+			ipcRenderer.send("floating-drop:progress", { percent: 0, speed: "", done: false, idle: true });
+		}
+		this._sendBasketQueue();
+	}
+
+	/**
+	 * Sends queue counters (waiting, active, done) to the floating basket.
+	 */
+	_sendBasketQueue() {
+		ipcRenderer.send("floating-drop:queue", {
+			waiting: this.state.downloadQueue.length,
+			active: this.state.currentDownloads,
+			done: this.state.downloadedItems.size,
+		});
 	}
 
 	validateUrl(rawUrl) {

@@ -351,5 +351,13 @@
 	"proxyHost": "Host",
 	"proxyPort": "Porta",
 	"proxyUsername": "Nome de usuário (opcional)",
-	"proxyPassword": "Senha (opcional)"
+	"proxyPassword": "Senha (opcional)",
+	"floatingDropEnabled": "Show floating link basket",
+	"floatingDropAutoStart": "Download dropped links immediately",
+	"floatingDropOpacity": "Basket opacity",
+	"floatingDropTitle": "Drop a link",
+	"floatingDropOpen": "Open batch downloads",
+	"floatingDropAdded": "Link accepted",
+	"floatingDropDuplicate": "Already added",
+	"floatingDropSettingsError": "Could not update floating basket settings"
 }

@@ -267,6 +267,8 @@ const spawnWrapper = (command, args = [], options = {}) => {
 const envObj = { ...process.env };
 
 contextBridge.exposeInMainWorld("electronAPI", {
+	getFloatingDropSettings: () => ipcRenderer.invoke("floating-drop:get-settings"),
+	setFloatingDropSettings: (settings) => ipcRenderer.invoke("floating-drop:set-settings", settings),
 	ipcRenderer: {
 		send: (channel, ...args) => ipcRenderer.send(channel, ...args),
 		on: (channel, listener) => {

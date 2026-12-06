@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Лаборатория корзины</title>
+	<style>
+		:root {
+			color-scheme: dark;
+			font: 14px/1.45 system-ui, sans-serif;
+			color: #edf2fb;
+			background: #10131d;
+			--edge: #333c50;
+			--mint: #78ebba;
+		}
+		*, *::before, *::after { box-sizing: border-box; }
+		body { margin: 0; min-width: 240px; }
+		button {
+			font: inherit;
+			cursor: pointer;
+			color: inherit;
+			background: #222a3a;
+			border: 1px solid var(--edge);
+			border-radius: 10px;
+			padding: 8px 11px;
+			transition: background-color 150ms, border-color 150ms, color 150ms;
+		}
+		button:hover:not(:disabled) { background: #303b50; }
+		button:disabled { opacity: .48; cursor: default; }
+		button:focus-visible {
+			outline: 2px solid var(--mint);
+			outline-offset: 3px;
+		}
+		button[aria-pressed="true"] { border-color: var(--mint); background: #233b3a; color: #b6f8da; }
+		.layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); min-height: 100vh; }
+		.controls { padding: 23px 20px; border-right: 1px solid var(--edge); background: #151a25; }
+		h1 { margin: 0 0 22px; font-size: 23px; letter-spacing: -.035em; }
+		fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 17px; }
+		legend { padding: 0; margin-bottom: 7px; font-size: 13px; font-weight: 650; }
+		.choice-row { display: grid; gap: 7px; grid-auto-flow: column; grid-auto-columns: 1fr; }
+		.accent-button { display: flex; min-width: 0; align-items: center; justify-content: center; gap: 4px; padding-inline: 3px; font-size: 12px; }
+		.swatch { width: 9px; height: 9px; background: var(--swatch); border-radius: 50%; flex: none; }
+		.desktop {
+			--accent: #78ebba;
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			gap: 28px;
+			overflow-x: auto;
+			min-height: 500px;
+			background:
+				radial-gradient(ellipse at 82% 24%, #477f96 0, transparent 56%),
+				radial-gradient(ellipse at 14% 88%, #554491 0, transparent 55%),
+				linear-gradient(140deg, #263a63, #1d234a 62%, #24264c);
+		}
+		.mock-browser {
+			align-self: center;
+			width: 80%;
+			max-width: 680px;
+			border: 1px solid #6d7f9e;
+			border-radius: 14px;
+			overflow: hidden;
+			background: #171f33;
+			box-shadow: 0 24px 58px #11142e8c;
+		}
+		.mock-toolbar { display: flex; gap: 6px; align-items: center; padding: 12px 14px; background: #232e46; border-bottom: 1px solid #3c4a66; }
+		.mock-toolbar i { width: 7px; height: 7px; border-radius: 50%; background: #7585a5; flex: none; }
+		.mock-toolbar i:first-child { background: #d78a9e; }
+		.mock-toolbar i:nth-child(2) { background: #e2bd82; }
+		.mock-toolbar i:nth-child(3) { background: #82c8b3; }
+		.mock-address { min-width: 0; width: 54%; height: 16px; margin-left: 9px; border-radius: 6px; background: #141c2f; }
+		.mock-content { padding: clamp(16px, 4vw, 46px); }
+		.mock-content p { margin: 0; color: #d7e1f3; }
+		.baskets {
+			display: flex;
+			justify-content: center;
+			gap: 8px;
+			min-width: max-content;
+			padding: 0 12px 12px;
+		}
+		.example { flex: none; margin: 0; text-align: center; }
+		.example figcaption { margin-top: 6px; font-size: 13px; font-weight: 650; }
+		.basket {
+			position: relative;
+			width: 108px;
+			height: 64px;
+			zoom: var(--scale, 1);
+			border-radius: 8px;
+			background: #111827;
+			box-shadow: 0 0 0 1px #ffffff38, 0 8px 18px #090e2377;
+			font-variant-numeric: tabular-nums;
+		}
+		.basket[data-hover] { box-shadow: 0 0 0 2px var(--accent), 0 8px 18px #090e2377; }
+		.basket > span {
+			position: absolute;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 3px;
+			border-radius: 4px;
+			background: #202b3e;
+			line-height: 1;
+			white-space: nowrap;
+		}
+		.percent { color: var(--accent); font-size: 19px; font-weight: 750; }
+		.speed { color: #d1dcee; font-size: 9px; }
+		.counter { font-size: 12px; font-weight: 650; }
+		.counter svg {
+			width: 8px;
+			height: 8px;
+			flex: none;
+			fill: none;
+			stroke: var(--accent);
+			stroke-width: 1.6;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+		[data-layout="a"] .percent { left: 2px; top: 2px; width: 52px; height: 28px; }
+		[data-layout="a"] .speed { left: 56px; top: 2px; width: 50px; height: 28px; }
+		[data-layout="a"] .counter { top: 32px; width: 34px; height: 30px; flex-direction: column; }
+
+		[data-layout="b"] .counter { top: 2px; width: 34px; height: 24px; }
+		[data-layout="b"] .percent { left: 2px; top: 28px; width: 104px; height: 20px; font-size: 16px; }
+		[data-layout="b"] .speed { left: 2px; top: 50px; width: 104px; height: 12px; }
+
+		[data-layout="a"] .waiting, [data-layout="b"] .waiting { left: 2px; }
+		[data-layout="a"] .active, [data-layout="b"] .active { left: 37px; }
+		[data-layout="a"] .done, [data-layout="b"] .done { left: 72px; }
+
+		[data-layout="c"] .percent { left: 2px; top: 2px; width: 62px; height: 32px; }
+		[data-layout="c"] .speed { left: 2px; top: 36px; width: 62px; height: 26px; }
+		[data-layout="c"] .counter { left: 66px; width: 40px; height: 20px; }
+		[data-layout="c"] .waiting { top: 2px; }
+		[data-layout="c"] .active { top: 22px; }
+		[data-layout="c"] .done { top: 42px; }
+
+		#copy-link, #demo-queue, #clear { width: 100%; margin-top: 7px; }
+		@media (max-width: 720px) {
+			.layout { grid-template-columns: minmax(0, 1fr); }
+			.controls { border-right: 0; border-bottom: 1px solid var(--edge); }
+			.desktop { min-height: 360px; }
+		}
+		@media (max-width: 310px) {
+			.accent-button { flex-wrap: wrap; overflow-wrap: anywhere; }
+		}
+	</style>
+</head>
+<body>
+	<main class="layout">
+		<aside class="controls" aria-label="Настройки корзины">
+			<h1>Лаборатория корзины</h1>
+			<fieldset>
+				<legend>Режим приёма</legend>
+				<div class="choice-row">
+					<button type="button" data-setting="mode" data-value="drop">Перетаскивание</button>
+					<button type="button" data-setting="mode" data-value="clipboard">Буфер</button>
+				</div>
+				<button type="button" id="copy-link">Сымитировать копирование ссылки</button>
+			</fieldset>
+			<fieldset>
+				<legend>Потоки</legend>
+				<div class="choice-row">
+					<button type="button" data-setting="threads" data-value="1">1</button>
+					<button type="button" data-setting="threads" data-value="2">2</button>
+					<button type="button" data-setting="threads" data-value="3">3</button>
+				</div>
+				<button type="button" id="demo-queue">Демо-очередь</button>
+				<button type="button" id="clear">Отменить все</button>
+			</fieldset>
+			<fieldset>
+				<legend>Масштаб</legend>
+				<div class="choice-row">
+					<button type="button" data-setting="scale" data-value="0.9">0.9</button>
+					<button type="button" data-setting="scale" data-value="1">1.0</button>
+					<button type="button" data-setting="scale" data-value="1.1">1.1</button>
+				</div>
+			</fieldset>
+			<fieldset>
+				<legend>Акцент</legend>
+				<div class="choice-row">
+					<button type="button" class="accent-button" data-setting="accent" data-value="mint"><span class="swatch" style="--swatch: #78ebba"></span>Мятный</button>
+					<button type="button" class="accent-button" data-setting="accent" data-value="cyan"><span class="swatch" style="--swatch: #7ce5ff"></span>Циан</button>
+					<button type="button" class="accent-button" data-setting="accent" data-value="violet"><span class="swatch" style="--swatch: #c8a9ff"></span>Фиолетовый</button>
+				</div>
+			</fieldset>
+		</aside>
+
+		<section class="desktop" id="desktop" aria-label="Рабочий стол">
+			<div class="mock-browser">
+				<div class="mock-toolbar" aria-hidden="true"><i></i><i></i><i></i><span class="mock-address"></span></div>
+				<div class="mock-content"><p id="receive-hint"></p></div>
+			</div>
+			<div class="baskets">
+				<figure class="example" data-layout="a">
+					<div class="basket" role="group" aria-labelledby="caption-a"></div>
+					<figcaption id="caption-a">А</figcaption>
+				</figure>
+				<figure class="example" data-layout="b">
+					<div class="basket" role="group" aria-labelledby="caption-b"></div>
+					<figcaption id="caption-b">Б</figcaption>
+				</figure>
+				<figure class="example" data-layout="c">
+					<div class="basket" role="group" aria-labelledby="caption-c"></div>
+					<figcaption id="caption-c">В</figcaption>
+				</figure>
+			</div>
+		</section>
+	</main>
+	<template id="readout">
+		<span class="percent"></span>
+		<span class="speed"></span>
+		<span class="counter waiting" title="В корзине">
+			<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4h10l-1.6 6H2.6ZM4 4l2-3 2 3"/></svg>
+			<span></span>
+		</span>
+		<span class="counter active" title="Качается">
+			<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v7m-3-3 3 3 3-3M2 11h8"/></svg>
+			<span></span>
+		</span>
+		<span class="counter done" title="Готово">
+			<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 6 3 3 5-6"/></svg>
+			<span></span>
+		</span>
+	</template>
+
+	<script>
+		"use strict";
+
+		const settings = { scale: 1, accent: "mint", mode: "drop", threads: 2 };
+		const accents = { mint: "#78ebba", cyan: "#7ce5ff", violet: "#c8a9ff" };
+		const get = (id) => document.getElementById(id);
+		const desktop = get("desktop");
+		const choiceButtons = document.querySelectorAll("[data-setting]");
+		const baskets = document.querySelectorAll(".basket");
+		const clearButton = get("clear");
+		const entries = [];
+		let animation = 0;
+		let demoNumber = 0;
+
+		const readouts = [...baskets].map((basket) => {
+			basket.append(get("readout").content.cloneNode(true));
+			return [".waiting span", ".active span", ".done span", ".percent", ".speed"]
+				.map((selector) => basket.querySelector(selector));
+		});
+
+		function renderSettings() {
+			desktop.style.setProperty("--scale", settings.scale);
+			desktop.style.setProperty("--accent", accents[settings.accent]);
+			get("receive-hint").textContent = settings.mode === "drop"
+				? "Перетащите ссылку из браузера на любую корзину."
+				: "Скопируйте ссылку в браузере и вставьте её в это окно.";
+			for (const basket of baskets) basket.removeAttribute("data-hover");
+			for (const button of choiceButtons) {
+				button.setAttribute("aria-pressed", String(settings[button.dataset.setting]) === button.dataset.value);
+			}
+		}
+
+		function formatSpeed(bytesPerSecond) {
+			return bytesPerSecond === 0
+				? "0 Б/с"
+				: `${(bytesPerSecond / 1_000_000).toFixed(1).replace(".", ",")} МБ/с`;
+		}
+
+		function snapshot() {
+			let waiting = 0;
+			let active = 0;
+			let done = 0;
+			let sizeKnown = true;
+			let totalBytes = 0;
+			let downloadedBytes = 0;
+			let speed = 0;
+			for (const entry of entries) {
+				if (entry.status === "waiting") waiting += 1;
+				if (entry.status === "active") {
+					active += 1;
+					speed += entry.speed;
+				}
+				if (entry.status === "done") done += 1;
+				if (entry.size === null) {
+					sizeKnown = false;
+				} else {
+					totalBytes += entry.size;
+					downloadedBytes += entry.size * entry.progress;
+				}
+			}
+			const total = waiting + active + done;
+			let percent = "—";
+			if (total > 0 && done === total) {
+				percent = "100%";
+			} else if (total > 0 && sizeKnown) {
+				percent = `${Math.min(99, Math.floor(100 * downloadedBytes / totalBytes))}%`;
+			}
+			return { waiting, active, done, total, percent, speed: formatSpeed(speed) };
+		}
+
+		function renderDownloads() {
+			const { waiting, active, done, total, percent, speed } = snapshot();
+			const values = [waiting, active, done, percent, speed].map(String);
+			for (const readout of readouts) {
+				for (const [index, element] of readout.entries()) {
+					if (element.textContent !== values[index]) element.textContent = values[index];
+				}
+			}
+			clearButton.disabled = total === 0;
+		}
+
+		function parseUrl(value) {
+			try {
+				const url = new URL(value.trim());
+				return /^ht{2}ps?:$/.test(url.protocol) && url.hostname ? url.href : null;
+			} catch {
+				return null;
+			}
+		}
+
+		function extractUrls(value, uriList) {
+			const candidates = uriList
+				? value.split(/\r?\n/).filter((line) => !line.trimStart().startsWith("#"))
+				: value.match(/ht{2}ps?:\/\/[^\s<>"']+/gi) || [];
+			return candidates.map(parseUrl).filter(Boolean);
+		}
+
+		function addEntry(url, knownSize) {
+			const duration = 3000 + Math.random() * 3000;
+			const speed = 450_000 + Math.random() * 3_000_000;
+			const size = knownSize ? speed * duration / 1000 : null;
+			entries.push({ url, status: "waiting", progress: 0, duration, speed, size, startedAt: 0 });
+		}
+
+		function receiveUrls(urls) {
+			for (const url of urls) {
+				if (!entries.some((entry) => entry.url === url)) addEntry(url, false);
+			}
+			updateQueue();
+		}
+
+		function addDemoEntries() {
+			for (let index = 0; index < 6; index += 1) {
+				addEntry(`demo://lab/${++demoNumber}`, true);
+			}
+			updateQueue();
+		}
+
+		function updateQueue(now = performance.now()) {
+			const running = entries.filter((entry) => entry.status === "active");
+			for (const entry of running.slice(settings.threads)) entry.status = "waiting";
+			let active = Math.min(running.length, settings.threads);
+			for (const entry of entries) {
+				if (active === settings.threads) break;
+				if (entry.status !== "waiting") continue;
+				entry.startedAt = now - entry.duration * entry.progress;
+				entry.status = "active";
+				active += 1;
+			}
+			if (active > 0 && !animation) animation = requestAnimationFrame(animate);
+			renderDownloads();
+		}
+
+		function animate(now) {
+			animation = 0;
+			for (const entry of entries) {
+				if (entry.status !== "active") continue;
+				entry.progress = Math.max(0, Math.min(1, (now - entry.startedAt) / entry.duration));
+				if (entry.progress === 1) entry.status = "done";
+			}
+			updateQueue(now);
+		}
+
+		for (const button of choiceButtons) {
+			button.addEventListener("click", () => {
+				const { setting, value } = button.dataset;
+				settings[setting] = setting === "scale" || setting === "threads" ? Number(value) : value;
+				renderSettings();
+				if (setting === "threads") updateQueue();
+			});
+		}
+		get("demo-queue").addEventListener("click", addDemoEntries);
+		clearButton.addEventListener("click", () => {
+			cancelAnimationFrame(animation);
+			animation = 0;
+			entries.length = 0;
+			renderDownloads();
+		});
+		get("copy-link").addEventListener("click", () => {
+			receiveUrls([`demo://lab/${++demoNumber}`]);
+		});
+		window.addEventListener("paste", (event) => {
+			if (settings.mode !== "clipboard") return;
+			event.preventDefault();
+			receiveUrls(extractUrls(event.clipboardData.getData("text/plain"), false));
+		});
+
+		for (const basket of baskets) {
+			basket.addEventListener("dragover", (event) => {
+				if (settings.mode !== "drop") return;
+				event.preventDefault();
+				event.dataTransfer.dropEffect = "copy";
+				basket.setAttribute("data-hover", "");
+			});
+			basket.addEventListener("dragleave", (event) => {
+				if (!basket.contains(event.relatedTarget)) basket.removeAttribute("data-hover");
+			});
+			basket.addEventListener("drop", (event) => {
+				event.preventDefault();
+				basket.removeAttribute("data-hover");
+				if (settings.mode !== "drop") return;
+				const urls = extractUrls(event.dataTransfer.getData("text/uri-list"), true);
+				receiveUrls(urls.length ? urls : extractUrls(event.dataTransfer.getData("text/plain"), false));
+			});
+		}
+		window.addEventListener("dragover", (event) => event.preventDefault());
+		window.addEventListener("drop", (event) => event.preventDefault());
+
+		renderSettings();
+		addDemoEntries();
+	</script>
+</body>
+</html>

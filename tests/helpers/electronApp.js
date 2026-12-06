@@ -157,12 +157,10 @@ async function launchApp(customLocalStorage = {}, customMetadata = DEFAULT_MOCK_
 				});
 			}
 
-			const delay =
-				!args.includes("-j") &&
-				!args.includes("-J") &&
-				window.__mockDownloadDelay
-					? window.__mockDownloadDelay
-					: 10;
+			const metadataRequest = args.includes("-j") || args.includes("-J");
+			const delay = metadataRequest
+				? (window.__mockMetadataDelay ?? 10)
+				: (window.__mockDownloadDelay || 10);
 
 			setTimeout(() => {
 				if (isClosed) return;

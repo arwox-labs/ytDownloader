@@ -351,5 +351,13 @@
 	"proxyHost": "होस्ट",
 	"proxyPort": "पोर्ट",
 	"proxyUsername": "प्रयोगकर्ता नाम (वैकल्पिक)",
-	"proxyPassword": "पासवर्ड (वैकल्पिक)"
+	"proxyPassword": "पासवर्ड (वैकल्पिक)",
+	"floatingDropEnabled": "Show floating link basket",
+	"floatingDropAutoStart": "Download dropped links immediately",
+	"floatingDropOpacity": "Basket opacity",
+	"floatingDropTitle": "Drop a link",
+	"floatingDropOpen": "Open batch downloads",
+	"floatingDropAdded": "Link accepted",
+	"floatingDropDuplicate": "Already added",
+	"floatingDropSettingsError": "Could not update floating basket settings"
 }

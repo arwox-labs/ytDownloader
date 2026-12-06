@@ -351,5 +351,13 @@
 	"proxyHost": "Isäntä",
 	"proxyPort": "Portti",
 	"proxyUsername": "Käyttäjänimi (valinnainen)",
-	"proxyPassword": "Salasana (valinnainen)"
+	"proxyPassword": "Salasana (valinnainen)",
+	"floatingDropEnabled": "Show floating link basket",
+	"floatingDropAutoStart": "Download dropped links immediately",
+	"floatingDropOpacity": "Basket opacity",
+	"floatingDropTitle": "Drop a link",
+	"floatingDropOpen": "Open batch downloads",
+	"floatingDropAdded": "Link accepted",
+	"floatingDropDuplicate": "Already added",
+	"floatingDropSettingsError": "Could not update floating basket settings"
 }

@@ -1,0 +1,211 @@
+const { test, expect } = require("@playwright/test");
+const { tmpdir } = require("node:os");
+const { launchApp, clearExecutedCommands } = require("./helpers/electronApp");
+
+const firstVideo = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+const secondVideo = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+
+async function openFloatingDrop(app, page, autoStart) {
+	await page.evaluate(() => window.electronAPI.setFloatingDropSettings({ enabled: false, autoStart: false, opacity: 0.6 }));
+	const overlayPromise = app.waitForEvent("window", {
+		predicate: (window) => window !== page,
+	});
+	await page.evaluate((startImmediately) =>
+		window.electronAPI.setFloatingDropSettings({
+			enabled: true,
+			autoStart: startImmediately,
+			opacity: 0.6,
+		}), autoStart);
+	const overlay = await overlayPromise;
+	await overlay.waitForURL("**/floating-drop.html");
+	await expect(overlay.locator(".basket")).toBeAttached();
+	return overlay;
+}
+
+async function dropLinks(overlay, links) {
+	await overlay.locator(".basket").evaluate((target, payloads) => {
+		for (const [mime, value] of payloads) {
+			const transfer = new DataTransfer();
+			transfer.setData(mime, value);
+			target.dispatchEvent(new DragEvent("drop", {
+				bubbles: true,
+				cancelable: true,
+				dataTransfer: transfer,
+			}));
+		}
+	}, links);
+}
+
+test("floating drop collects unique links and opens Multiple without downloading", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		await clearExecutedCommands(page);
+		const overlay = await openFloatingDrop(app, page, false);
+		const count = overlay.locator("#fdNumber");
+		const icon = overlay.locator("#fdIcon");
+		await expect(count).toHaveText("0");
+		const opacity = await overlay.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--basket-opacity").trim());
+		expect(opacity).toBe("0.6");
+
+		await dropLinks(overlay, [["text/uri-list", firstVideo + "&list=PL123456789"]]);
+		await expect(count).toHaveText("1");
+		await expect(icon.locator('svg circle[fill="#22c55e"]')).toBeAttached();
+
+		await dropLinks(overlay, [["text/plain", "https://youtu.be/dQw4w9WgXcQ"]]);
+		await expect(icon.locator('svg rect[stroke="#fbbf24"], svg g[stroke="#fbbf24"] > rect').first()).toBeAttached();
+		await expect(count).toHaveText("1");
+
+		await dropLinks(overlay, [["text/plain", "URL: " + firstVideo + " URL: " + secondVideo]]);
+		await expect(icon.locator('svg path[fill="#ef4444"]')).toBeAttached();
+		await expect(count).toHaveText("1");
+
+		await dropLinks(overlay, [["text/plain", secondVideo]]);
+		await expect(count).toHaveText("2");
+		await overlay.locator(".basket").evaluate((element) => element.click());
+		await expect(page.locator("#multipleModeSection")).toBeVisible();
+		await expect(page.locator("#batchUrlsInput")).toHaveValue(firstVideo + "\n" + secondVideo);
+		expect(await page.evaluate(() => window.__executedCommands)).toEqual([]);
+	} finally {
+		await app.close();
+	}
+});
+
+test("floating drop auto-start submits burst links once each without expanding a playlist", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir(), maxActiveDownloads: 1 });
+	try {
+		await clearExecutedCommands(page);
+		const overlay = await openFloatingDrop(app, page, true);
+		await dropLinks(overlay, [
+			["text/uri-list", firstVideo + "&list=PL123456789"],
+			["text/plain", "https://youtu.be/dQw4w9WgXcQ"],
+			["text/plain", secondVideo],
+		]);
+
+		const downloadCommands = () => page.evaluate(() => window.__executedCommands
+			.filter((args) => args.includes("-f")));
+		await expect.poll(async () => (await downloadCommands()).length).toBe(2);
+		const commands = await downloadCommands();
+		expect(commands.map((args) => args.at(-1))).toEqual([firstVideo, secondVideo]);
+		for (const args of commands) expect(args).toContain("--no-playlist");
+		await expect(overlay.locator("#fdNumber")).toHaveText("0");
+		await expect(page.locator("#multipleModeSection")).toBeHidden();
+	} finally {
+		await app.close();
+	}
+});
+
+test("collect links dropped during a manual run remain pending until the next Start", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, false);
+		await overlay.locator(".basket").evaluate((element) => element.click());
+		await page.locator("#batchUrlsInput").fill(firstVideo);
+		await clearExecutedCommands(page);
+		const start = page.locator("#startBatchBtn");
+		await start.evaluate((button) => button.click());
+		await dropLinks(overlay, [["text/plain", secondVideo]]);
+		await expect(overlay.locator('#fdIcon svg circle[fill="#22c55e"]')).toBeAttached();
+		await expect(start).toBeVisible();
+		await expect(page.locator("#batchUrlsInput")).toHaveValue(secondVideo);
+		const scheduledUrls = await page.evaluate(() => window.__executedCommands
+			.filter((args) => args.includes("-f"))
+			.map((args) => args.at(-1)));
+		expect(scheduledUrls).toEqual([firstVideo]);
+	} finally {
+		await app.close();
+	}
+});
+
+test("stopping batch preparation retains its pending link for the next Start", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, false);
+		await dropLinks(overlay, [["text/plain", firstVideo]]);
+		await expect(overlay.locator("#fdNumber")).toHaveText("1");
+		await overlay.locator(".basket").evaluate((element) => element.click());
+		await expect(page.locator("#multipleModeSection")).toBeVisible();
+		await clearExecutedCommands(page);
+		await page.evaluate(() => { window.__mockMetadataDelay = 10000; });
+		const start = page.locator("#startBatchBtn");
+		await start.evaluate((button) => button.click());
+		await page.waitForFunction(() => window.__executedCommands
+			.some((args) => args.includes("-j")), null, { timeout: 5000 });
+		await page.locator("#stopBatchBtn").evaluate((button) => button.click());
+		await expect(start).toBeVisible();
+		await expect(page.locator("#batchUrlsInput")).toHaveValue(firstVideo);
+		expect(await page.evaluate(() => window.__executedCommands
+			.filter((args) => args.includes("-f")))).toEqual([]);
+
+		await page.evaluate(() => { delete window.__mockMetadataDelay; });
+		await start.evaluate((button) => button.click());
+		await expect(overlay.locator("#fdNumber")).toHaveText("0");
+		await expect.poll(() => page.evaluate(() => window.__executedCommands
+			.filter((args) => args.includes("-f"))
+			.map((args) => args.at(-1)))).toEqual([firstVideo]);
+	} finally {
+		await app.close();
+	}
+});
+
+test("cancelling a download resets the basket indicator", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, true);
+		await page.evaluate(() => { window.__mockStayInProgress = true; });
+		await dropLinks(overlay, [["text/plain", firstVideo]]);
+		await expect(page.locator('button[id$="_close"]')).toBeAttached();
+		await expect(overlay.locator("#fdNumber")).toHaveText("50%");
+
+		await page.evaluate(() => window.electronAPI.ipcRenderer.send("floating-drop:progress", {
+			percent: 42, speed: "2.4M", done: false,
+		}));
+		await expect(overlay.locator("#fdNumber")).toHaveText("42%");
+
+		await page.evaluate(() => {
+			const btn = document.querySelector('[id$="_close"]');
+			if (btn) btn.click();
+		});
+		await expect(overlay.locator("#fdNumber")).toHaveText("0");
+		await expect.poll(() => overlay.locator("#fdFill").evaluate(
+			(fill) => getComputedStyle(fill).width,
+		)).toBe("0px");
+	} finally {
+		await app.close();
+	}
+});
+
+test("basket shows queue counters and clears them", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const overlay = await openFloatingDrop(app, page, true);
+		const waiting = overlay.locator("#fdWaiting b");
+		const active = overlay.locator("#fdActive b");
+		const done = overlay.locator("#fdDone b");
+		const showNonzeroCounters = async () => {
+			await page.evaluate(() => window.electronAPI.ipcRenderer.send("floating-drop:queue", {
+				waiting: 3, active: 2, done: 1,
+			}));
+			await expect(waiting).toHaveText("3");
+			await expect(active).toHaveText("2");
+			await expect(done).toHaveText("1");
+		};
+
+		await showNonzeroCounters();
+		await page.evaluate(() => window.electronAPI.ipcRenderer.send("floating-drop:queue", {
+			waiting: 0, active: 0, done: 0,
+		}));
+		await expect(waiting).toHaveText("0");
+		await expect(active).toHaveText("0");
+		await expect(done).toHaveText("0");
+
+		await showNonzeroCounters();
+		await page.evaluate(() => window.electronAPI.ipcRenderer.send("floating-drop:queue", {
+			waiting: -5, active: "x", done: null,
+		}));
+		await expect(waiting).toHaveText("0");
+		await expect(active).toHaveText("0");
+		await expect(done).toHaveText("0");
+	} finally {
+		await app.close();
+	}
+});

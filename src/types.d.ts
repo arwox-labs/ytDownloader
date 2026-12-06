@@ -64,7 +64,15 @@ interface FsPromises {
     readdir(path: string, options?: any): Promise<string[]>;
 }
 
+interface FloatingDropSettings {
+    enabled: boolean;
+    opacity: number;
+    autoStart: boolean;
+}
+
 interface ElectronAPI {
+    getFloatingDropSettings(): Promise<FloatingDropSettings>;
+    setFloatingDropSettings(settings: FloatingDropSettings): Promise<FloatingDropSettings>;
     shell: {
         openExternal(url: string): Promise<void>;
         openPath(path: string): Promise<string>;

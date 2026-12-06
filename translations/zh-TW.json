@@ -351,5 +351,13 @@
 	"proxyHost": "主機",
 	"proxyPort": "連接埠",
 	"proxyUsername": "使用者名稱（可選）",
-	"proxyPassword": "密碼（可選）"
+	"proxyPassword": "密碼（可選）",
+	"floatingDropEnabled": "Show floating link basket",
+	"floatingDropAutoStart": "Download dropped links immediately",
+	"floatingDropOpacity": "Basket opacity",
+	"floatingDropTitle": "Drop a link",
+	"floatingDropOpen": "Open batch downloads",
+	"floatingDropAdded": "Link accepted",
+	"floatingDropDuplicate": "Already added",
+	"floatingDropSettingsError": "Could not update floating basket settings"
 }

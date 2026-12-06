@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+	<link rel="stylesheet" href="floating-drop.css">
+	<script src="floating-drop.js" defer></script>
+</head>
+<body>
+	<main class="basket" aria-label="ytDownloader">
+		<div class="basket__grip" id="fdGrip"><span></span></div>
+		<div class="basket__counters">
+			<span class="basket__cell" id="fdWaiting"><b>0</b></span>
+			<span class="basket__cell" id="fdActive"><b>0</b></span>
+			<span class="basket__cell" id="fdDone"><b>0</b></span>
+		</div>
+		<div class="basket__row">
+			<span class="basket__number" id="fdNumber">0</span>
+			<span class="basket__icon" id="fdIcon"></span>
+		</div>
+		<div class="basket__speed" id="fdSpeed"></div>
+		<div class="basket__track" id="fdTrack">
+			<div class="basket__fill" id="fdFill"></div>
+		</div>
+	</main>
+</body>
+</html>

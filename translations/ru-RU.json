@@ -351,5 +351,13 @@
 	"proxyHost": "Хост",
 	"proxyPort": "Порт",
 	"proxyUsername": "Имя пользователя (необязательно)",
-	"proxyPassword": "Пароль (необязательно)"
+	"proxyPassword": "Пароль (необязательно)",
+	"floatingDropEnabled": "Показывать плавающую корзину ссылок",
+	"floatingDropAutoStart": "Скачивать ссылки сразу",
+	"floatingDropOpacity": "Непрозрачность корзины",
+	"floatingDropTitle": "Перетащите ссылку",
+	"floatingDropOpen": "Открыть список загрузок",
+	"floatingDropAdded": "Ссылка принята",
+	"floatingDropDuplicate": "Уже добавлено",
+	"floatingDropSettingsError": "Не удалось изменить настройки корзины"
 }
