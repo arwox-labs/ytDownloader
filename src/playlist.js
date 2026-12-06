@@ -1369,6 +1369,11 @@ const playlistDownloader = {
 
 	handleDownloadEvents(process, type) {
 		let count = 0;
+		let stderrTail = "";
+
+		process.ytDlpProcess?.stderr?.on("data", (data) => {
+			stderrTail = (stderrTail + (typeof data === "string" ? data : data.toString())).slice(-4000);
+		});
 
 		process.on("ytDlpEvent", (_eventType, eventData) => {
 			const playlistTxt = "Downloading playlist: ";
@@ -1481,7 +1486,32 @@ const playlistDownloader = {
 		});
 
 		process.on("error", (error) => this.showError(error));
-		process.on("close", () => this.finishDownload(count));
+		process.on("close", (code) => this.handleProcessExit(code, stderrTail, count));
+	},
+
+	async handleProcessExit(code, stderrTail, count) {
+		if (code === 0) {
+			this.finishDownload(count);
+			return;
+		}
+		if (this.state.isCancelled) {
+			this.handleCancellation(count);
+			return;
+		}
+		await this.appendDownloadLog(code, stderrTail);
+		this.showError(new Error(`yt-dlp exit code ${code}: ${stderrTail.slice(-500)}`));
+	},
+
+	async appendDownloadLog(code, stderrTail) {
+		try {
+			const cookiesPath = await ipcRenderer.invoke("get-cookies-path");
+			const dir = path.dirname(cookiesPath);
+			const logPath = path.join(dir, "ytdlp.log");
+			const line = `${new Date().toISOString()} code=${code}\n${stderrTail.slice(-2000)}\n---\n`;
+			await window.electronAPI.fs.promises.writeFile(logPath, line, { flag: "a" });
+		} catch (error) {
+			console.error("Failed to append yt-dlp log:", error);
+		}
 	},
 
 	stopDownload() {

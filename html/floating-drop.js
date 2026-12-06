@@ -102,8 +102,10 @@ basket.onQueue?.((nextQueue) => {
 	renderQueue();
 });
 
-target.addEventListener("click", (event) => {
-	if (!fdGrip.contains(event.target)) basket.open();
+target.addEventListener("dblclick", () => basket.open());
+target.addEventListener("contextmenu", (event) => {
+	event.preventDefault();
+	basket.menu();
 });
 target.addEventListener("dragover", (event) => {
 	event.preventDefault();
