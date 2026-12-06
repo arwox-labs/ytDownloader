@@ -2,6 +2,21 @@
 
 # ytDownloader
 
+## Our fork (arwox-labs)
+
+This repository is a fork of [aandrew-me/ytDownloader](https://github.com/aandrew-me/ytDownloader).
+Our changes include:
+- A floating basket widget (108×64).
+- Clipboard intake for download links.
+- A portable Windows build.
+
+Requirements: Node.js 20+, Git, and npm.
+Build the portable version with one command: `npm run refresh`.
+It fetches `origin`, switches to `work`, installs npm dependencies, and runs `scripts/build-portable.js`.
+The result is written to `release/` as `YTDownloader_Portable.exe`.
+`ffmpeg/bin/ffmpeg.exe` is not committed; keep it local.
+For the manual upstream update procedure, see [docs/UPSTREAM-SYNC.md](docs/UPSTREAM-SYNC.md).
+
 [![Flathub](https://img.shields.io/flathub/downloads/io.github.aandrew_me.ytdn?label=Flathub%20downloads)](https://flathub.org/apps/details/me.aandrew.ytdownloader)
 [![GitHub downloads](https://img.shields.io/github/downloads/aandrew-me/ytdownloader/total?label=Github%20downloads)](https://github.com/aandrew-me/ytDownloader/releases)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/aandrew-me/ytdownloader?label=latest%20release)](https://github.com/aandrew-me/ytDownloader/releases/latest)
