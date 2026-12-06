@@ -12,6 +12,8 @@ Our changes include:
 
 Requirements: Node.js 20+, Git, and npm.
 Build the portable version with one command: `npm run refresh`.
+- [User guide](docs/USER-GUIDE.md) — build the app and use the basket.
+- [Releases](docs/RELEASES.md) — manual releases and the automatic build workflow.
 It fetches `origin`, switches to `work`, installs npm dependencies, and runs `scripts/build-portable.js`.
 The result is written to `release/` as `YTDownloader_Portable.exe`.
 `ffmpeg/bin/ffmpeg.exe` is not committed; keep it local.
