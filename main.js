@@ -417,6 +417,7 @@ async function resumeClipboardWatcher() {
 			if (!text || text === lastClipboardText) return;
 
 			lastClipboardText = text;
+			let found = 0;
 			for (const candidate of text.split(/\s+/).filter(Boolean).slice(0, 20)) {
 				try {
 					const url = new URL(candidate);
@@ -435,6 +436,7 @@ async function resumeClipboardWatcher() {
 
 					if (videoId) {
 						appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
+						found++;
 						clipboardPendingSince = Date.now();
 						appendClipboardLog(`readMs=${readMs} video found`);
 					}
@@ -442,6 +444,7 @@ async function resumeClipboardWatcher() {
 					continue;
 				}
 			}
+			appendClipboardLog(`candidates=${found}`);
 		} catch {
 			return;
 		} finally {
@@ -553,6 +556,7 @@ function registerFloatingDropIpc() {
 	});
 	ipcMain.on("floating-drop:result", (event, result) => {
 		if (!fromMain(event) || !FLOATING_DROP_RESULTS.has(result)) return;
+		try { appendClipboardLog(`result=${String(result)}`); } catch {}
 		if (result === "added" && clipboardPendingSince > 0) {
 			appendClipboardLog("added after " + (Date.now() - clipboardPendingSince) + "ms");
 			clipboardPendingSince = 0;
