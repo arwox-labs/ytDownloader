@@ -75,14 +75,12 @@ test("floating drop auto-start submits burst links once each without expanding a
 	try {
 		await clearExecutedCommands(page);
 		const overlay = await openFloatingDrop(app, page, true);
-		await dropLinks(overlay, [
-			["text/uri-list", firstVideo + "&list=PL123456789"],
-			["text/plain", "https://youtu.be/dQw4w9WgXcQ"],
-			["text/plain", secondVideo],
-		]);
-
 		const downloadCommands = () => page.evaluate(() => window.__executedCommands
 			.filter((args) => args.includes("-f")));
+		await dropLinks(overlay, [["text/uri-list", firstVideo + "&list=PL123456789"]]);
+		await expect.poll(async () => (await downloadCommands()).length).toBe(1);
+		await dropLinks(overlay, [["text/plain", "https://youtu.be/dQw4w9WgXcQ"]]);
+		await dropLinks(overlay, [["text/plain", secondVideo]]);
 		await expect.poll(async () => (await downloadCommands()).length).toBe(2);
 		const commands = await downloadCommands();
 		expect(commands.map((args) => args.at(-1))).toEqual([firstVideo, secondVideo]);
@@ -271,6 +269,82 @@ test("basket shows queue counters and clears them", async () => {
 		await expect(waiting).toHaveText("0");
 		await expect(active).toHaveText("0");
 		await expect(done).toHaveText("0");
+	} finally {
+		await app.close();
+	}
+});
+
+test("basket overall progress is monotonic", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const progress = await page.evaluate(() => {
+			const app = window.app;
+			app.state.downloadedItems = new Set(["a", "b"]);
+			app.state.basketBaseDone = 0;
+			app.state.basketPercents = new Map([["c", 40]]);
+			app.state.currentDownloads = 1;
+			app.state.downloadQueue = [{}];
+			app.state.basketSent = 0;
+			app._sendBasketProgress();
+			const first = app.state.basketSent;
+
+			app.state.basketPercents = new Map([["c", 90]]);
+			app._sendBasketProgress();
+			const second = app.state.basketSent;
+
+			app.state.currentDownloads = 0;
+			app.state.downloadQueue = [];
+			app._sendBasketProgress();
+			const third = app.state.basketSent;
+
+			app._sendBasketProgress(true);
+			return { first, second, third, reset: app.state.basketSent };
+		});
+
+		expect(progress.first).toBeGreaterThan(0);
+		expect(progress.first).toBeLessThanOrEqual(100);
+		expect(progress.second).toBeGreaterThanOrEqual(progress.first);
+		expect(progress.third).toBe(100);
+		expect(progress.reset).toBe(0);
+	} finally {
+		await app.close();
+	}
+});
+
+test("already downloaded file blocks duplicate", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		const results = await page.evaluate(async () => {
+			const filePath = "/tmp/ytdn-dup-" + Date.now() + ".mp4";
+			await window.electronAPI.fs.promises.writeFile(filePath, "test");
+			try {
+				if (window.electronAPI.fs.existsSync(filePath) !== true) {
+					throw new Error(`Test file was not created: ${filePath}`);
+				}
+				const historyEntry = await window.electronAPI.ipcRenderer.invoke("add-to-history", {
+					title: "t",
+					url: "https://www.youtube.com/watch?v=dupCheck01",
+					filename: filePath.split("/").at(-1),
+					filePath,
+				});
+				if (!historyEntry?.filePath) throw new Error("History entry was not saved");
+				const first = await app._addFloatingDrop("https://youtu.be/dupCheck01", false);
+				const second = await app._addFloatingDrop("https://youtu.be/dupCheck01", false);
+				if (window.electronAPI.fs.existsSync(filePath)) {
+					await window.electronAPI.fs.promises.unlink(filePath);
+				}
+				const afterRemoval = await app._addFloatingDrop("https://youtu.be/dupCheck01", false);
+				return { first, second, afterRemoval };
+			} finally {
+				if (window.electronAPI.fs.existsSync(filePath)) {
+					await window.electronAPI.fs.promises.unlink(filePath);
+				}
+			}
+		});
+
+		expect(results.first).toBe(false);
+		expect(results.second).toBe(false);
+		expect(results.afterRemoval).not.toBe(false);
 	} finally {
 		await app.close();
 	}
