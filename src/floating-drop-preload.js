@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld("floatingDrop", {
 	ready: () => ipcRenderer.send("floating-drop:window-ready"),
 	add: (text) => ipcRenderer.send("floating-drop:add", text),
 	open: () => ipcRenderer.send("floating-drop:open"),
+	dragStart: () => ipcRenderer.send("floating-drop:drag-start"),
+	dragEnd: () => ipcRenderer.send("floating-drop:drag-end"),
 	menu: () => ipcRenderer.send("floating-drop:menu"),
 	onState: (callback) => {
 		ipcRenderer.on("floating-drop:state", (_event, state) => callback(state));

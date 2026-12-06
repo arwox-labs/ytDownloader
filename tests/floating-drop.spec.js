@@ -2,6 +2,15 @@ const { test, expect } = require("@playwright/test");
 const { tmpdir } = require("node:os");
 const { launchApp, clearExecutedCommands } = require("./helpers/electronApp");
 
+const tapBasket = async (overlay) => {
+	for (let i = 0; i < 2; i += 1) {
+		await overlay.locator(".basket").evaluate((element) => {
+			element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, screenX: 10, screenY: 10 }));
+			element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, screenX: 10, screenY: 10 }));
+		});
+	}
+};
+
 const firstVideo = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const secondVideo = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
 
@@ -61,7 +70,7 @@ test("floating drop collects unique links and opens Multiple without downloading
 
 		await dropLinks(overlay, [["text/plain", secondVideo]]);
 		await expect(count).toHaveText("2");
-		await overlay.locator(".basket").evaluate((element) => element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+		await tapBasket(overlay);
 		await expect(page.locator("#multipleModeSection")).toBeVisible();
 		await expect(page.locator("#batchUrlsInput")).toHaveValue(firstVideo + "\n" + secondVideo);
 		expect(await page.evaluate(() => window.__executedCommands)).toEqual([]);
@@ -96,10 +105,12 @@ test("widget ignores a single click and opens the main window on double click", 
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
 		const overlay = await openFloatingDrop(app, page, false);
-		const basket = overlay.locator(".basket");
-		await basket.evaluate((element) => element.click());
+		await overlay.locator(".basket").evaluate((element) => {
+			element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, screenX: 10, screenY: 10 }));
+			element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, screenX: 10, screenY: 10 }));
+		});
 		await expect(page.locator("#multipleModeSection")).toBeHidden({ timeout: 500 });
-		await basket.evaluate((element) => element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+		await tapBasket(overlay);
 		await expect(page.locator("#multipleModeSection")).toBeVisible();
 	} finally {
 		await app.close();
@@ -137,12 +148,12 @@ test("widget styles have rounded corners and no box shadow", async () => {
 	}
 });
 
-test("widget body is draggable everywhere and the grip is not the only drag region", async () => {
+test("widget uses pointer dragging instead of a native drag region", async () => {
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
 		const overlay = await openFloatingDrop(app, page, false);
 		const appRegion = await overlay.evaluate(() => getComputedStyle(document.querySelector(".basket")).webkitAppRegion);
-		expect(appRegion).toBe("drag");
+		expect(appRegion).toBe("no-drag");
 	} finally {
 		await app.close();
 	}
@@ -151,6 +162,7 @@ test("widget body is draggable everywhere and the grip is not the only drag regi
 test("clipboard link is added to the basket automatically", async () => {
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
+		await app.evaluate(({ clipboard }) => clipboard.clear());
 		const overlay = await openFloatingDrop(app, page, true);
 		const downloads = page.locator("#list > .item");
 		await page.evaluate(() => { window.__mockStayInProgress = true; });
@@ -169,13 +181,14 @@ test("clipboard link is added to the basket automatically", async () => {
 test("copied link twice adds one download", async () => {
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
+		await app.evaluate(({ clipboard }) => clipboard.clear());
 		await openFloatingDrop(app, page, true);
 		await page.evaluate(() => { window.__mockStayInProgress = true; });
 		const downloadButtons = page.locator('#list > .item [id$="_close"]');
 
-		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipDup001"));
+		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipDup0001"));
 		await page.waitForTimeout(1200);
-		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipDup001"));
+		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipDup0001"));
 
 		await expect(downloadButtons.first()).toBeAttached({ timeout: 5000 });
 		// Let the clipboard watcher poll again after the second write.
@@ -189,6 +202,7 @@ test("copied link twice adds one download", async () => {
 test("short youtube link from clipboard is accepted", async () => {
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
+		await app.evaluate(({ clipboard }) => clipboard.clear());
 		await openFloatingDrop(app, page, true);
 		await page.evaluate(() => { window.__mockStayInProgress = true; });
 
@@ -203,6 +217,7 @@ test("short youtube link from clipboard is accepted", async () => {
 test("plain clipboard text is ignored", async () => {
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
+		await app.evaluate(({ clipboard }) => clipboard.clear());
 		await openFloatingDrop(app, page, true);
 
 		await app.evaluate(({ clipboard }) => clipboard.writeText("просто текст, не ссылка"));
@@ -218,7 +233,7 @@ test("collect links dropped during a manual run remain pending until the next St
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
 		const overlay = await openFloatingDrop(app, page, false);
-		await overlay.locator(".basket").evaluate((element) => element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+		await tapBasket(overlay);
 		await page.locator("#batchUrlsInput").fill(firstVideo);
 		await clearExecutedCommands(page);
 		const start = page.locator("#startBatchBtn");
@@ -242,7 +257,7 @@ test("stopping batch preparation retains its pending link for the next Start", a
 		const overlay = await openFloatingDrop(app, page, false);
 		await dropLinks(overlay, [["text/plain", firstVideo]]);
 		await expect(overlay.locator("#fdNumber")).toHaveText("1");
-		await overlay.locator(".basket").evaluate((element) => element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+		await tapBasket(overlay);
 		await expect(page.locator("#multipleModeSection")).toBeVisible();
 		await clearExecutedCommands(page);
 		await page.evaluate(() => { window.__mockMetadataDelay = 10000; });
@@ -379,17 +394,17 @@ test("already downloaded file blocks duplicate", async () => {
 				}
 				const historyEntry = await window.electronAPI.ipcRenderer.invoke("add-to-history", {
 					title: "t",
-					url: "https://www.youtube.com/watch?v=dupCheck01",
+					url: "https://www.youtube.com/watch?v=dupCheck011",
 					filename: filePath.split("/").at(-1),
 					filePath,
 				});
 				if (!historyEntry?.filePath) throw new Error("History entry was not saved");
-				const first = await app._addFloatingDrop("https://youtu.be/dupCheck01", false);
-				const second = await app._addFloatingDrop("https://youtu.be/dupCheck01", false);
+				const first = await app._addFloatingDrop("https://youtu.be/dupCheck011", false);
+				const second = await app._addFloatingDrop("https://youtu.be/dupCheck011", false);
 				if (window.electronAPI.fs.existsSync(filePath)) {
 					await window.electronAPI.fs.promises.unlink(filePath);
 				}
-				const afterRemoval = await app._addFloatingDrop("https://youtu.be/dupCheck01", false);
+				const afterRemoval = await app._addFloatingDrop("https://youtu.be/dupCheck011", false);
 				return { first, second, afterRemoval };
 			} finally {
 				if (window.electronAPI.fs.existsSync(filePath)) {
