@@ -1,45 +1,24 @@
-# Обновление ядра из upstream
+# Update from upstream
 
-## Ветки
+Use these steps to bring changes from the original project into this project.
 
-- `main` — наша стабильная ветка.
-- `work` — рабочая ветка владельца.
-- `feat/*` — тематические ветки.
+## Add the upstream source
 
-## Проверить изменения автора
-
-Добавьте upstream один раз, затем обновите сведения о ветках:
+Add the upstream remote once. Then fetch its branches.
 
 ```sh
 git remote add upstream https://github.com/aandrew-me/ytDownloader
 git fetch upstream
 ```
 
-## Обновить ядро
+## Merge upstream changes
 
-Обновление выполняется только по команде владельца, автоматически оно не запускается.
+Merge upstream into your own branch. Resolve any conflicts, then build and check the app.
 
 ```sh
-git switch -C work origin/main
+git fetch upstream
 git merge upstream/main
+npm run refresh
 ```
 
-Разрешайте конфликты только в файлах из списка наших отличий: виджет корзины (108×64), приём ссылки из буфера обмена и портативная сборка. Сохраните изменения автора в остальных файлах.
-
-После разрешения конфликтов выполните:
-
-```sh
-npm install
-npm test
-npm run portable
-```
-
-Проверьте, что виджет корзины появляется, приём ссылки из буфера работает, а счётчики корзины совпадают. Затем создайте commit и отправьте ветку push.
-
-## Откат
-
-Не используйте `git reset --hard`. Для отката создайте новую ветку от предыдущего тега или коммита `main`, затем повторите нужные проверки.
-
-## CI и синхронизация
-
-В репозитории действуют существующие workflow `.github/workflows/main.yml` и `release_to_winget.yml`. Автосинхронизация с автором не включена; обновление выполняется вручную по порядку выше.
+Check that the app works after the build.
