@@ -1,5 +1,8 @@
 # User guide
 
+There are 0 published releases. There is 1 draft release, `floating-drop-afe7d6a`, with 0 files.
+The automatic build workflow has not been run manually yet.
+
 ## Build the app
 
 You need Node.js 20 or newer, Git, and npm. The file `ffmpeg/bin/ffmpeg.exe` is not included in this repository. It must be available locally.
