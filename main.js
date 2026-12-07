@@ -333,6 +333,14 @@ async function loadTranslations() {
 	appState.loadedLanguage = { ...fallbackData, ...localeData };
 }
 
+/**
+ * @param {string} phrase The key to translate.
+ * @returns {string} The translated string or the key itself.
+ */
+function i18n(phrase) {
+	return appState.loadedLanguage[phrase] || phrase;
+}
+
 function recordIncident({ component, op = "", code = "" }) {
 	const key = `${component}:${op}:${String(code)}`;
 	const now = Date.now();
