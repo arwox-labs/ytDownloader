@@ -88,3 +88,7 @@ Desktop audio and video downloader GUI powered by Electron, yt-dlp, and FFmpeg.
 - Логи `main.log`, `clipboard.log` и `ytdlp.log` хранятся в `app.getPath("userData")`; путь печатается в консоль строкой `Log file:`.
 - Слияние выполняется только через PR squash; защита `main` возвращается к 1 ревью.
 - Задача не сдаётся, если проверка не запускалась, диф больше задачи или затронуты чужие файлы.
+
+Контракт работы агентов: [docs/agents/AGENT-CONTRACT.md](docs/agents/AGENT-CONTRACT.md).
+Тесты запускайте через `PLAYWRIGHT_HTML_OUTPUT_DIR=/tmp/pw xvfb-run -a npx playwright test --workers=1`.
+Прямой пуш в `main` запрещён.
