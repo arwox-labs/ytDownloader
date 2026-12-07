@@ -129,7 +129,7 @@
 	"checkForUpdates": "Controlla aggiornamenti",
 	"checkingForUpdates": "Controllo aggiornamenti...",
 	"upToDate": "Questa versione è aggiornata",
-	"updateAvailable": "Disponibile aggiornamento",
+	"updateAvailable": "Nuova versione disponibile:",
 	"updateNow": "Aggiorna",
 	"skipThisVersion": "Salta questa versione",
 	"remindLater": "Ricordamelo più tardi",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Convertitore multimediale, multiplexer e analizzatore di flussi",
 	"ffmpegVersionLabel": "Versione ffmpeg",
 	"ffprobeVersionLabel": "Versione ffprobe",
+	"ffprobePathLabel": "Percorso di ffprobe",
+	"portableTempHint": "La versione portatile si estrae in una cartella temporanea; l’exe originale resta nel percorso da cui l’hai avviata.",
 	"jsRuntimeSubtitle": "Ambiente runtime JavaScript per gli estrattori",
 	"builtinRuntimeDesc": "Ambiente runtime integrato",
 	"concurrentFragments": "Segmenti simultanei (accelerazione download)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Controlla aggiornamenti",
+	"updateLatest": "Hai la versione più recente",
+	"updateInstall": "Installa aggiornamento",
+	"updateInstalling": "Installazione aggiornamento...",
+	"updateRestart": "Riavvio per applicare l’aggiornamento",
+	"updateFailed": "Aggiornamento non riuscito"
 }

@@ -129,7 +129,7 @@
 	"checkForUpdates": "Проверить обновления",
 	"checkingForUpdates": "Проверка обновлений...",
 	"upToDate": "У вас установлена последняя версия",
-	"updateAvailable": "Доступно обновление",
+	"updateAvailable": "Доступна новая версия:",
 	"updateNow": "Обновить сейчас",
 	"skipThisVersion": "Пропустить эту версию",
 	"remindLater": "Напомнить позже",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Медиаконвертер, мультиплексор и анализатор потоков",
 	"ffmpegVersionLabel": "Версия ffmpeg",
 	"ffprobeVersionLabel": "Версия ffprobe",
+	"ffprobePathLabel": "Путь ffprobe",
+	"portableTempHint": "Портативная сборка распаковывается во временную папку; исходный exe остаётся там, откуда вы его запустили.",
 	"jsRuntimeSubtitle": "Среда выполнения JavaScript для экстракторов",
 	"builtinRuntimeDesc": "Встроенная среда выполнения",
 	"concurrentFragments": "Одновременные фрагменты (ускорение загрузки)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Открыть список загрузок",
 	"floatingDropAdded": "Ссылка принята",
 	"floatingDropDuplicate": "Уже добавлено",
-	"floatingDropSettingsError": "Не удалось изменить настройки корзины"
+	"floatingDropSettingsError": "Не удалось изменить настройки корзины",
+	"checkUpdate": "Проверить обновление",
+	"updateLatest": "У вас последняя версия",
+	"updateInstall": "Установить обновление",
+	"updateInstalling": "Устанавливаю обновление...",
+	"updateRestart": "Перезапуск для применения обновления",
+	"updateFailed": "Обновление не удалось"
 }

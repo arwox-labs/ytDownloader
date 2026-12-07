@@ -129,7 +129,7 @@
 	"checkForUpdates": "アップデートを確認",
 	"checkingForUpdates": "アップデートを確認中...",
 	"upToDate": "最新バージョンを使用しています",
-	"updateAvailable": "アップデートが利用可能です",
+	"updateAvailable": "新しいバージョンがあります:",
 	"updateNow": "今すぐ更新",
 	"skipThisVersion": "このバージョンをスキップ",
 	"remindLater": "後で通知",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "メディアコンバーター、マルチプレクサー、ストリームプローバー",
 	"ffmpegVersionLabel": "ffmpeg バージョン",
 	"ffprobeVersionLabel": "ffprobe バージョン",
+	"ffprobePathLabel": "ffprobe のパス",
+	"portableTempHint": "ポータブル版は一時フォルダーに展開されます。元の exe は起動した場所に残ります。",
 	"jsRuntimeSubtitle": "エクストラクター用 JavaScript 実行環境",
 	"builtinRuntimeDesc": "内蔵ランタイム環境",
 	"concurrentFragments": "同時フラグメント数（ダウンロード加速）",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "更新を確認",
+	"updateLatest": "最新バージョンを使用しています",
+	"updateInstall": "更新をインストール",
+	"updateInstalling": "更新をインストール中...",
+	"updateRestart": "更新を適用するため再起動しています",
+	"updateFailed": "更新に失敗しました"
 }

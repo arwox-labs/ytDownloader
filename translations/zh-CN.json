@@ -129,7 +129,7 @@
 	"checkForUpdates": "检查更新",
 	"checkingForUpdates": "正在检查更新...",
 	"upToDate": "当前已是最新版本",
-	"updateAvailable": "发现新版本",
+	"updateAvailable": "有新版本可用：",
 	"updateNow": "立即更新",
 	"skipThisVersion": "跳过此版本",
 	"remindLater": "稍后提醒",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "媒体转换器、复用器和流探测器",
 	"ffmpegVersionLabel": "ffmpeg 版本",
 	"ffprobeVersionLabel": "ffprobe 版本",
+	"ffprobePathLabel": "ffprobe 路径",
+	"portableTempHint": "便携版会解压到临时文件夹；原始 exe 保留在启动它的位置。",
 	"jsRuntimeSubtitle": "提取器的 JavaScript 执行环境",
 	"builtinRuntimeDesc": "内置运行环境",
 	"concurrentFragments": "并发分片（下载加速）",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "检查更新",
+	"updateLatest": "您已使用最新版本",
+	"updateInstall": "安装更新",
+	"updateInstalling": "正在安装更新...",
+	"updateRestart": "正在重启以应用更新",
+	"updateFailed": "更新失败"
 }

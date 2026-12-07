@@ -11,13 +11,13 @@ const {
 	globalShortcut,
 	screen,
 } = require("electron");
-const { autoUpdater } = require("electron-updater");
 const fs = require("fs").promises;
 const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
 const { platform, homedir } = require("os");
+const { spawn } = require("node:child_process");
 
 const LOG_ARCHIVE_MAX_BYTES = 1024 * 1024;
 
@@ -127,9 +127,6 @@ if (process.platform === "darwin") {
 	const current = (process.env.PATH || "").split(":");
 	process.env.PATH = [...new Set([...macPaths, ...current])].filter(Boolean).join(":");
 }
-autoUpdater.autoDownload = false;
-autoUpdater.allowDowngrade = true;
-autoUpdater.autoInstallOnAppQuit = true;
 
 const isTestEnv = process.env.NODE_ENV === "test" || process.argv.includes("--is-test") || process.env.YTDOWNLOADER_TEST === "true";
 
@@ -416,7 +413,6 @@ async function initialize() {
 	console.log("Build:", app.getVersion(), "commit:", buildInfo?.commit || "unknown", "built:", buildInfo?.builtAt || "unknown");
 
 	registerIpcHandlers();
-	registerAutoUpdaterEvents();
 
 	createWindow();
 	startClipboardWatcher();
@@ -1060,21 +1056,92 @@ function createTray() {
 	});
 }
 
-function configureAutoUpdaterChannel(channel = "stable") {
-	appState.updateChannel = channel;
-	if (channel === "beta") {
-		autoUpdater.allowPrerelease = true;
-		autoUpdater.channel = "beta";
-	} else {
-		autoUpdater.allowPrerelease = false;
-		autoUpdater.channel = "latest";
-	}
-}
-
 function registerIpcHandlers() {
 	registerFloatingDropIpc();
 	const fromMain = (event) => appState.mainWindow && !appState.mainWindow.isDestroyed() &&
 		event.sender === appState.mainWindow.webContents && event.senderFrame === appState.mainWindow.webContents.mainFrame;
+	const updateReleaseUrl = "https://api.github.com/repos/arwox-labs/ytDownloader/releases/latest";
+	let latestForkUpdate = null;
+	let downloadedForkUpdate = null;
+	const versionParts = (version) => String(version).split(/[.+-]/).map((part) => /^\d+$/.test(part) ? Number(part) : 0);
+	const isNewerVersion = (candidate, current) => {
+		const left = versionParts(candidate);
+		const right = versionParts(current);
+		for (let index = 0; index < Math.max(left.length, right.length); index++) {
+			if ((left[index] || 0) !== (right[index] || 0)) return (left[index] || 0) > (right[index] || 0);
+		}
+		return false;
+	};
+	const checkForkUpdate = async () => {
+		try {
+			const response = await fetch(updateReleaseUrl, {
+				headers: { Accept: "application/vnd.github+json", "User-Agent": "ytDownloader" },
+				signal: AbortSignal.timeout(15000),
+			});
+			if (!response.ok) throw new Error(`release lookup failed (${response.status})`);
+			const release = await response.json();
+			const version = String(release.tag_name || "").replace(/^v/, "");
+			const asset = (release.assets || []).find((item) => item.name === "YTDownloader_Portable.exe");
+			if (!version || !asset?.browser_download_url) throw new Error("portable asset missing");
+			latestForkUpdate = { version, url: asset.browser_download_url, size: Number(asset.size) || 0 };
+			const result = { ok: true, available: isNewerVersion(version, app.getVersion()), ...latestForkUpdate };
+			appendEventLog({ component: "update", level: "debug", op: "check", code: result.available ? "available" : "current" });
+			return result;
+		} catch (error) {
+			appendEventLog({ component: "update", level: "debug", op: "check", code: "error" });
+			return { ok: false, error: error?.message || "update check failed" };
+		}
+	};
+	ipcMain.handle("update:check", async () => {
+		return checkForkUpdate();
+	});
+	ipcMain.handle("update:download", async () => {
+		try {
+			if (!latestForkUpdate) {
+				const checked = await checkForkUpdate();
+				if (!checked.ok) throw new Error(checked.error);
+			}
+			const response = await fetch(latestForkUpdate.url, { headers: { "User-Agent": "ytDownloader" }, signal: AbortSignal.timeout(120000) });
+			if (!response.ok) throw new Error(`download failed (${response.status})`);
+			const bytes = Buffer.from(await response.arrayBuffer());
+			if (bytes.length !== latestForkUpdate.size) throw new Error("download size mismatch");
+			const destination = path.join(app.getPath("temp"), "ytdownloader-update.exe");
+			await fs.writeFile(destination, bytes);
+			downloadedForkUpdate = destination;
+			appendEventLog({ component: "update", level: "debug", op: "download", code: "ok" });
+			return { ok: true, path: destination };
+		} catch (error) {
+			appendEventLog({ component: "update", level: "debug", op: "download", code: "error" });
+			return { ok: false, error: error?.message || "update download failed" };
+		}
+	});
+	const applyForkUpdate = () => {
+		if (process.platform !== "win32") {
+			appendEventLog({ component: "update", level: "debug", op: "apply", code: "unsupported" });
+			return { ok: false, error: "unsupported platform" };
+		}
+		if (!downloadedForkUpdate) {
+			appendEventLog({ component: "update", level: "debug", op: "apply", code: "missing-download" });
+			return { ok: false, error: "no downloaded update" };
+		}
+		const target = process.execPath;
+		const old = `${target}.old`;
+		const script = path.join(path.dirname(target), `update-${Date.now()}.cmd`);
+		const cmdQuote = (value) => `"${String(value).replace(/%/g, "%%").replace(/"/g, '""')}"`;
+		const args = process.argv.slice(1).map(cmdQuote).join(" ");
+		const lines = ["@echo off", "timeout /t 2 /nobreak >nul", `copy /y ${cmdQuote(target)} ${cmdQuote(old)} >nul`, "if errorlevel 1 exit /b 1", `move /y ${cmdQuote(downloadedForkUpdate)} ${cmdQuote(target)} >nul`, `if errorlevel 1 goto rollback`, `start "" ${cmdQuote(target)} ${args}`, "exit /b 0", ":rollback", `move /y ${cmdQuote(old)} ${cmdQuote(target)} >nul`];
+		try {
+			writeFileSync(script, lines.join("\r\n"), "utf8");
+			appendEventLog({ component: "update", level: "debug", op: "apply", code: "ok" });
+			app.quit();
+			spawn("cmd.exe", ["/c", script], { detached: true, stdio: "ignore" }).unref();
+			return { ok: true };
+		} catch (error) {
+			appendEventLog({ component: "update", level: "debug", op: "apply", code: "error" });
+			return { ok: false, error: error?.message || "update apply failed" };
+		}
+	};
+	ipcMain.handle("update:apply", () => applyForkUpdate());
 	ipcMain.handle("logs:send", async (event) => {
 		try {
 			if (!fromMain(event)) return { ok: false, error: "invalid sender" };
@@ -1122,35 +1189,35 @@ function registerIpcHandlers() {
 		appState.autoUpdateEnabled = status;
 
 		if (status) {
-			triggerUpdateCheck(false);
+			checkForkUpdate();
 		}
 	});
 
-	ipcMain.on("set-update-channel", (_event, channel) => {
-		configureAutoUpdaterChannel(channel);
-	});
+	ipcMain.on("set-update-channel", () => {});
 
 	ipcMain.on("check-for-updates", async (_event, opts = {}) => {
-		if (opts.channel) {
-			configureAutoUpdaterChannel(opts.channel);
-		}
-		triggerUpdateCheck(Boolean(opts.isManual));
+		const result = await checkForkUpdate();
+		const target = appState.mainWindow?.webContents;
+		if (!target || appState.mainWindow.isDestroyed()) return;
+		if (!result.ok) target.send("update-error", { message: result.error, isManual: Boolean(opts.isManual) });
+		else if (result.available) target.send("update-available", { version: result.version, releaseNotes: "", isManual: Boolean(opts.isManual), platform: process.platform, arch: process.arch, isZipBuild: false, isAppImage: false });
+		else target.send("update-not-available", { version: app.getVersion(), isManual: Boolean(opts.isManual) });
 	});
 
 	ipcMain.on("download-update", async () => {
-		if (!app.isPackaged) {
-			if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-				appState.mainWindow.webContents.send("update-error", {
-					message: "In-app downloading is only supported in packaged installations (NSIS/AppImage).",
-					isManual: true,
-				});
-			}
-			return;
-		}
-
 		try {
-			await autoUpdater.downloadUpdate();
+			const checked = latestForkUpdate || await checkForkUpdate();
+			if (!checked.ok) throw new Error(checked.error);
+			const response = await fetch(checked.url, { headers: { "User-Agent": "ytDownloader" }, signal: AbortSignal.timeout(120000) });
+			if (!response.ok) throw new Error(`download failed (${response.status})`);
+			const bytes = Buffer.from(await response.arrayBuffer());
+			if (bytes.length !== checked.size) throw new Error("download size mismatch");
+			downloadedForkUpdate = path.join(app.getPath("temp"), "ytdownloader-update.exe");
+			await fs.writeFile(downloadedForkUpdate, bytes);
+			appendEventLog({ component: "update", level: "debug", op: "download", code: "ok" });
+			if (appState.mainWindow && !appState.mainWindow.isDestroyed()) appState.mainWindow.webContents.send("update-downloaded", { version: checked.version });
 		} catch (err) {
+			appendEventLog({ component: "update", level: "debug", op: "download", code: "error" });
 			console.error("Download update failed:", err);
 			if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
 				appState.mainWindow.webContents.send("update-error", {
@@ -1164,7 +1231,8 @@ function registerIpcHandlers() {
 	ipcMain.on("install-update", (_event, opts = {}) => {
 		const isSilent = opts.isSilent !== undefined ? opts.isSilent : true;
 		const isForceRunAfter = opts.isForceRunAfter !== undefined ? opts.isForceRunAfter : true;
-		autoUpdater.quitAndInstall(isSilent, isForceRunAfter);
+		const result = applyForkUpdate();
+		if (!result.ok && appState.mainWindow && !appState.mainWindow.isDestroyed()) appState.mainWindow.webContents.send("update-error", { message: result.error, isManual: true });
 	});
 
 	ipcMain.on("reload", () => {
@@ -1534,180 +1602,3 @@ function isZipBuild() {
 	return !existsSync(uninstallerPath);
 }
 
-function hasAppUpdateConfig() {
-	if (!app.isPackaged) return false;
-	const updateYmlPath = path.join(process.resourcesPath, "app-update.yml");
-	return existsSync(updateYmlPath);
-}
-
-function triggerUpdateCheck(isManual = false) {
-	appState.isManualUpdateCheck = isManual;
-	if (hasAppUpdateConfig()) {
-		autoUpdater.checkForUpdates().catch((err) => {
-			console.error("Auto-updater check failed:", err);
-			if (isManual && appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-				appState.mainWindow.webContents.send("update-error", {
-					message: err?.message || "Failed to check for updates",
-					isManual: true,
-				});
-			}
-		});
-	} else if (isManual) {
-		// For builds that don't support auto update check (ZIP/portable/dev), open the latest release link directly
-		const releaseUrl =
-			appState.updateChannel === "beta"
-				? "https://github.com/aandrew-me/ytDownloader/releases"
-				: "https://github.com/aandrew-me/ytDownloader/releases/latest";
-		shell.openExternal(releaseUrl);
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-not-available", {
-				version: app.getVersion(),
-				isManual: true,
-			});
-		}
-	}
-}
-
-function registerAutoUpdaterEvents() {
-	autoUpdater.on("checking-for-update", () => {
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("checking-for-update", {
-				isManual: appState.isManualUpdateCheck,
-			});
-		}
-	});
-
-	autoUpdater.on("update-available", (info) => {
-		const isManual = appState.isManualUpdateCheck;
-		appState.isManualUpdateCheck = false;
-		const payload = {
-			version: info.version,
-			releaseDate: info.releaseDate,
-			releaseNotes: info.releaseNotes || "",
-			isPrerelease: Boolean(
-				info.prerelease ||
-				(info.version && (info.version.includes("-beta") || info.version.includes("-alpha") || info.version.includes("-rc")))
-			),
-			isZipBuild: isZipBuild(),
-			isAppImage: Boolean(process.env.APPIMAGE),
-			platform: platform(),
-			arch: process.arch,
-			isManual: isManual,
-		};
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-available", payload);
-		}
-	});
-
-	autoUpdater.on("update-not-available", (info) => {
-		const isManual = appState.isManualUpdateCheck;
-		appState.isManualUpdateCheck = false;
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-not-available", {
-				version: app.getVersion(),
-				isManual: isManual,
-			});
-		}
-	});
-
-	autoUpdater.on("download-progress", (info) => {
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("download-progress", {
-				percent: info.percent || 0,
-				bytesPerSecond: info.bytesPerSecond || 0,
-				transferred: info.transferred || 0,
-				total: info.total || 0,
-			});
-		}
-	});
-
-	autoUpdater.on("update-downloaded", (info) => {
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-downloaded", {
-				version: info?.version || "",
-			});
-		}
-	});
-
-	autoUpdater.on("error", (error) => {
-		const isManual = appState.isManualUpdateCheck;
-		appState.isManualUpdateCheck = false;
-		console.error("Auto-update error:", error);
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-error", {
-				message: error?.message || "Auto-update error",
-				isManual: isManual,
-			});
-		}
-	});
-}
-
-/**
- * @param {string} phrase The key to translate.
- * @returns {string} The translated string or the key itself.
- */
-function i18n(phrase) {
-	return appState.loadedLanguage[phrase] || phrase;
-}
-
-/**
- * Loads the configuration from the config file.
- */
-async function loadConfiguration() {
-	try {
-		const fileContent = await fs.readFile(CONFIG_FILE_PATH, "utf8");
-		appState.config = JSON.parse(fileContent);
-	} catch (error) {
-		console.log(
-			"Could not load config file, using defaults.",
-			error.message,
-		);
-		appState.config = {
-			bounds: { width: 900, height: 640 },
-			isMaximized: false,
-		};
-	}
-}
-
-function saveConfiguration(config = appState.config) {
-	try {
-		const temporaryPath = `${CONFIG_FILE_PATH}.tmp`;
-		writeFileSync(temporaryPath, JSON.stringify(config, null, 2), { mode: 0o600 });
-		renameSync(temporaryPath, CONFIG_FILE_PATH);
-		return true;
-	} catch (error) {
-		console.error("Failed to save configuration:", error);
-		return false;
-	}
-}
-
-async function loadTranslations() {
-	const locale = isTestEnv ? "en" : app.getSystemLocale();
-	const defaultLangPath = path.join(__dirname, "translations", "en.json");
-	let fallbackData = {};
-	try {
-		const defaultContent = await fs.readFile(defaultLangPath, "utf8");
-		fallbackData = JSON.parse(defaultContent);
-	} catch (e) {
-		console.error("Failed to load default translations:", e);
-	}
-
-	let langPath = path.join(__dirname, "translations", `${locale}.json`);
-	let localeData = {};
-	if (locale !== "en") {
-		try {
-			await fs.access(langPath);
-			const fileContent = await fs.readFile(langPath, "utf8");
-			localeData = JSON.parse(fileContent);
-		} catch {
-			const baseCode = locale.split("-")[0];
-			const altPath = path.join(__dirname, "translations", `${baseCode}.json`);
-			try {
-				const altContent = await fs.readFile(altPath, "utf8");
-				localeData = JSON.parse(altContent);
-			} catch (_) { }
-		}
-	}
-
-	appState.loadedLanguage = { ...fallbackData, ...localeData };
-}

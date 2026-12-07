@@ -129,7 +129,7 @@
 	"checkForUpdates": "Egiaztatu eguneraketak",
 	"checkingForUpdates": "Eguneraketak bilatzen...",
 	"upToDate": "Azken bertsioa daukazu",
-	"updateAvailable": "Eguneraketa eskuragarri",
+	"updateAvailable": "Bertsio berria eskuragarri:",
 	"updateNow": "Eguneratu orain",
 	"skipThisVersion": "Saltatu bertsio hau",
 	"remindLater": "Gogorarazi geroago",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Multimedia bihurgailua, multiplexadorea eta korronte-aztertzailea",
 	"ffmpegVersionLabel": "ffmpeg bertsioa",
 	"ffprobeVersionLabel": "ffprobe bertsioa",
+	"ffprobePathLabel": "ffprobe bidea",
+	"portableTempHint": "Bertsio eramangarria aldi baterako karpeta batean deskonprimatzen da; jatorrizko exe-a abiarazi zenuen lekuan geratzen da.",
 	"jsRuntimeSubtitle": "JavaScript exekuzio-ingurunea erauzleetarako",
 	"builtinRuntimeDesc": "Integratutako exekuzio-ingurunea",
 	"concurrentFragments": "Aldi bereko zatiak (deskarga bizkortzea)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Bilatu eguneraketak",
+	"updateLatest": "Azken bertsioa duzu",
+	"updateInstall": "Instalatu eguneraketa",
+	"updateInstalling": "Eguneraketa instalatzen...",
+	"updateRestart": "Berrabiarazten eguneraketa aplikatzeko",
+	"updateFailed": "Eguneraketak huts egin du"
 }

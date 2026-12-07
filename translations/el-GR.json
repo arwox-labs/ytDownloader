@@ -129,7 +129,7 @@
 	"checkForUpdates": "Έλεγχος για ενημερώσεις",
 	"checkingForUpdates": "Έλεγχος για ενημερώσεις...",
 	"upToDate": "Έχετε την πιο πρόσφατη έκδοση",
-	"updateAvailable": "Διαθέσιμη ενημέρωση",
+	"updateAvailable": "Διαθέσιμη νέα έκδοση:",
 	"updateNow": "Ενημέρωση τώρα",
 	"skipThisVersion": "Παράλειψη αυτής της έκδοσης",
 	"remindLater": "Υπενθύμιση αργότερα",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Μετατροπέας πολυμέσων, πολυπλέκτης & εξερευνητής ροών",
 	"ffmpegVersionLabel": "Έκδοση ffmpeg",
 	"ffprobeVersionLabel": "Έκδοση ffprobe",
+	"ffprobePathLabel": "Διαδρομή ffprobe",
+	"portableTempHint": "Η φορητή έκδοση αποσυμπιέζεται σε προσωρινό φάκελο· το αρχικό exe μένει εκεί από όπου την εκκινήσατε.",
 	"jsRuntimeSubtitle": "Περιβάλλον εκτέλεσης JavaScript για εξαγωγείς",
 	"builtinRuntimeDesc": "Ενσωματωμένο περιβάλλον εκτέλεσης",
 	"concurrentFragments": "Ταυτόχρονα τμήματα (επιτάχυνση λήψης)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Έλεγχος για ενημερώσεις",
+	"updateLatest": "Έχετε την πιο πρόσφατη έκδοση",
+	"updateInstall": "Εγκατάσταση ενημέρωσης",
+	"updateInstalling": "Γίνεται εγκατάσταση της ενημέρωσης...",
+	"updateRestart": "Επανεκκίνηση για εφαρμογή της ενημέρωσης",
+	"updateFailed": "Η ενημέρωση απέτυχε"
 }

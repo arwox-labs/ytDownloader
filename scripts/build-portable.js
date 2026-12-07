@@ -61,4 +61,16 @@ const result = spawnSync("npx", ["electron-builder", "-w", "portable"], {
 	shell: isWindows,
 });
 
-process.exit(result.status ?? 1);
+if (result.status !== 0) process.exit(result.status ?? 1);
+
+const portablePath = path.join(releaseDir, portableExe);
+const portableBytes = fs.readFileSync(portablePath);
+const metadata = {
+	version: data.version,
+	asset: portableExe,
+	sha512: require("node:crypto").createHash("sha512").update(portableBytes).digest("base64"),
+	size: portableBytes.length,
+	publishedAt: new Date().toISOString(),
+	notes: "",
+};
+fs.writeFileSync(path.join(releaseDir, "latest.json"), `${JSON.stringify(metadata, null, 2)}\n`);

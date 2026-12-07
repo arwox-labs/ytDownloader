@@ -129,7 +129,7 @@
 	"checkForUpdates": "अपडेट की जाँच करें",
 	"checkingForUpdates": "अपडेट की जाँच हो रही है...",
 	"upToDate": "आप नवीनतम संस्करण पर हैं",
-	"updateAvailable": "अपडेट उपलब्ध है",
+	"updateAvailable": "नया संस्करण उपलब्ध है:",
 	"updateNow": "अभी अपडेट करें",
 	"skipThisVersion": "यह संस्करण छोड़ें",
 	"remindLater": "मुझे बाद में याद दिलाएं",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "मीडिया कनवर्टर, मल्टीप्लेक्सर और स्ट्रीम प्रोबर",
 	"ffmpegVersionLabel": "ffmpeg संस्करण",
 	"ffprobeVersionLabel": "ffprobe संस्करण",
+	"ffprobePathLabel": "ffprobe का पथ",
+	"portableTempHint": "पोर्टेबल बिल्ड खुद को एक अस्थायी फ़ोल्डर में अनपैक करता है; मूल exe वहीं रहता है जहाँ से आपने इसे चलाया था।",
 	"jsRuntimeSubtitle": "एक्स्ट्रैक्टर्स के लिए जावास्क्रिप्ट निष्पादन वातावरण",
 	"builtinRuntimeDesc": "अंतर्निहित निष्पादन वातावरण",
 	"concurrentFragments": "समवर्ती खंड (डाउनलोड त्वरण)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "अपडेट की जाँच करें",
+	"updateLatest": "आपके पास नवीनतम संस्करण है",
+	"updateInstall": "अपडेट इंस्टॉल करें",
+	"updateInstalling": "अपडेट इंस्टॉल हो रहा है...",
+	"updateRestart": "अपडेट लागू करने के लिए पुनः प्रारंभ हो रहा है",
+	"updateFailed": "अपडेट विफल हुआ"
 }

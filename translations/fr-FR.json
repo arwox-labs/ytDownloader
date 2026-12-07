@@ -129,7 +129,7 @@
 	"checkForUpdates": "Rechercher des mises à jour",
 	"checkingForUpdates": "Recherche de mises à jour...",
 	"upToDate": "Vous utilisez la dernière version",
-	"updateAvailable": "Mise à jour disponible",
+	"updateAvailable": "Nouvelle version disponible :",
 	"updateNow": "Mettre à jour maintenant",
 	"skipThisVersion": "Ignorer cette version",
 	"remindLater": "Me le rappeler plus tard",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Convertisseur multimédia, multiplexeur et sondeur de flux",
 	"ffmpegVersionLabel": "Version de ffmpeg",
 	"ffprobeVersionLabel": "Version de ffprobe",
+	"ffprobePathLabel": "Chemin de ffprobe",
+	"portableTempHint": "La version portable se décompresse dans un dossier temporaire ; le fichier exe d’origine reste à l’endroit depuis lequel vous l’avez lancée.",
 	"jsRuntimeSubtitle": "Environnement d'exécution JavaScript pour les extracteurs",
 	"builtinRuntimeDesc": "Environnement d'exécution intégré",
 	"concurrentFragments": "Fragments simultanés (accélération du téléchargement)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Rechercher des mises à jour",
+	"updateLatest": "Vous disposez de la dernière version",
+	"updateInstall": "Installer la mise à jour",
+	"updateInstalling": "Installation de la mise à jour...",
+	"updateRestart": "Redémarrage pour appliquer la mise à jour",
+	"updateFailed": "Échec de la mise à jour"
 }

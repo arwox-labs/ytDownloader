@@ -129,7 +129,7 @@
 	"checkForUpdates": "Перевірити оновлення",
 	"checkingForUpdates": "Перевірка оновлень...",
 	"upToDate": "У вас найновіша версія",
-	"updateAvailable": "Доступне оновлення",
+	"updateAvailable": "Доступна нова версія:",
 	"updateNow": "Оновити зараз",
 	"skipThisVersion": "Пропустити цю версію",
 	"remindLater": "Нагадати пізніше",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Медіаконвертер, мультиплексор та аналізатор потоків",
 	"ffmpegVersionLabel": "Версія ffmpeg",
 	"ffprobeVersionLabel": "Версія ffprobe",
+	"ffprobePathLabel": "Шлях ffprobe",
+	"portableTempHint": "Портативна збірка розпаковується в тимчасову папку; оригінальний exe залишається там, звідки ви її запустили.",
 	"jsRuntimeSubtitle": "Середовище виконання JavaScript для екстракторів",
 	"builtinRuntimeDesc": "Вбудоване середовище виконання",
 	"concurrentFragments": "Одночасні фрагменти (прискорення завантаження)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Перевірити оновлення",
+	"updateLatest": "У вас остання версія",
+	"updateInstall": "Установити оновлення",
+	"updateInstalling": "Установлення оновлення...",
+	"updateRestart": "Перезапуск для застосування оновлення",
+	"updateFailed": "Не вдалося оновити"
 }

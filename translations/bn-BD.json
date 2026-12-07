@@ -129,7 +129,7 @@
 	"checkForUpdates": "আপডেটের জন্য পরীক্ষা করুন",
 	"checkingForUpdates": "আপডেটের জন্য পরীক্ষা করা হচ্ছে...",
 	"upToDate": "আপনি সর্বশেষ সংস্করণে আছেন",
-	"updateAvailable": "আপডেট উপলব্ধ",
+	"updateAvailable": "নতুন সংস্করণ উপলভ্য:",
 	"updateNow": "এখনই আপডেট করুন",
 	"skipThisVersion": "এই সংস্করণটি এড়িয়ে যান",
 	"remindLater": "পরে মনে করিয়ে দিন",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "মিডিয়া রূপান্তরকারী ও স্ট্রিম প্রোবার",
 	"ffmpegVersionLabel": "ffmpeg সংস্করণ",
 	"ffprobeVersionLabel": "ffprobe সংস্করণ",
+	"ffprobePathLabel": "ffprobe-এর পথ",
+	"portableTempHint": "পোর্টেবল বিল্ডটি একটি অস্থায়ী ফোল্ডারে আনপ্যাক হয়; মূল exe আপনি যেখান থেকে চালিয়েছেন সেখানেই থাকে।",
 	"jsRuntimeSubtitle": "এক্সট্রাক্টরগুলির জন্য JavaScript এক্সিকিউশন এনভায়রনমেন্ট",
 	"builtinRuntimeDesc": "বিল্ট-ইন রানটাইম পরিবেশ",
 	"concurrentFragments": "একযোগে ফ্র্যাগমেন্ট (ডাউনলোড গতি বৃদ্ধি)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "আপডেট খুঁজুন",
+	"updateLatest": "আপনার কাছে সর্বশেষ সংস্করণ আছে",
+	"updateInstall": "আপডেট ইনস্টল করুন",
+	"updateInstalling": "আপডেট ইনস্টল হচ্ছে...",
+	"updateRestart": "আপডেট প্রয়োগ করতে পুনরায় চালু হচ্ছে",
+	"updateFailed": "আপডেট ব্যর্থ হয়েছে"
 }

@@ -129,7 +129,7 @@
 	"checkForUpdates": "التحقق من وجود تحديثات",
 	"checkingForUpdates": "جارٍ التحقق من وجود تحديثات...",
 	"upToDate": "أنت تستخدم أحدث إصدار",
-	"updateAvailable": "تحديث متوفر",
+	"updateAvailable": "يتوفر إصدار جديد:",
 	"updateNow": "تحديث الآن",
 	"skipThisVersion": "تخطي هذا الإصدار",
 	"remindLater": "تذكيري لاحقًا",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "محول الوسائط ومجمع البثوف وفاحص التدفقات",
 	"ffmpegVersionLabel": "إصدار ffmpeg",
 	"ffprobeVersionLabel": "إصدار ffprobe",
+	"ffprobePathLabel": "مسار ffprobe",
+	"portableTempHint": "يفك الإصدار المحمول نفسه في مجلد مؤقت؛ ويبقى ملف exe الأصلي في المكان الذي شغّلته منه.",
 	"jsRuntimeSubtitle": "بيئة تشغيل JavaScript للمستخرجات",
 	"builtinRuntimeDesc": "بيئة تشغيل مدمجة",
 	"concurrentFragments": "أجزاء متزامنة (تسريع التنزيل)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "تحقق من وجود تحديثات",
+	"updateLatest": "لديك أحدث إصدار",
+	"updateInstall": "تثبيت التحديث",
+	"updateInstalling": "جارٍ تثبيت التحديث...",
+	"updateRestart": "إعادة التشغيل لتطبيق التحديث",
+	"updateFailed": "فشل التحديث"
 }
