@@ -283,7 +283,9 @@ function createWindow() {
 	});
 
 	appState.mainWindow.webContents.on("did-start-loading", suspendFloatingDrop);
-	appState.mainWindow.webContents.on("did-fail-load", (_e, code, desc, url) => {
+	appState.mainWindow.webContents.on("did-fail-load", (_e, code, desc, url, isMainFrame) => {
+		if (code === -3 /* ERR_ABORTED */ || code === 0) return;
+		if (isMainFrame === false) return;
 		console.error("did-fail-load:", code, desc, url);
 		try {
 			dialog.showErrorBox("ytDownloader", "Window failed to load: " + code + " " + desc);
