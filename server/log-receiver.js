@@ -50,4 +50,4 @@ const server = http.createServer((request, response) => {
 	});
 });
 
-server.listen(Number(process.env.PORT) || 8787, "127.0.0.1");
+server.listen(Number(process.env.PORT) || 8787, process.env.HOST || "127.0.0.1");

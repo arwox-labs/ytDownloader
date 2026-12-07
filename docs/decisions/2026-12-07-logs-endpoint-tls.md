@@ -1,25 +1,31 @@
-# Решение: публичный TLS-эндпоинт приёмника логов
+# Решение: публичный TLS-эндпоинт приёмника логов (решено 2026-12-07)
 
-Дата: 2026-12-07. Статус: заблокировано инфраструктурой, зафиксировано по факту.
+Статус: работает. `curl -s -o /dev/null -w '%{http_code} %{ssl_verify_result}' https://logs.b244.ru/health` → `200 0`.
 
-## Что уже сделано
+## Итоговая схема
 
-- Приёмник `server/log-receiver.js` работает как процесс pm2 `ytdl-log-receiver` на петлевом адресе, порт 8790; `GET /health` → `{"ok":true}`.
-- DNS-запись `logs.b244.ru` создана: `getent hosts logs.b244.ru` → `45.139.76.176`.
-- Прокси-хост в NPM для `logs.b244.ru` существует (id 46) и направлен на `host.docker.internal:8790`.
+1. Приёмник `server/log-receiver.js` в pm2-службе `ytdl-log-receiver`, порт 8790, слушает `0.0.0.0` (переменная `HOST`), каталог архивов `/root/workspaces/system/logs/ytdownloader`.
+2. Мост `logs-upstream` (alpine/socat, сеть `nginx-proxy-manager_default`): `TCP-LISTEN:80` → `host.docker.internal:8790`. Причина моста: nginx NPM с переменным `proxy_pass` не резолвит `host.docker.internal` и отдавал `502`.
+3. Прокси-хост NPM id 46: `logs.b244.ru` → `logs-upstream:80`, сертификат id 126, Force SSL включён.
+4. Сертификат выпущен штатным DNS-01 NPM: `provider=letsencrypt`, `meta={dns_challenge:true, dns_provider:"timeweb", dns_provider_credentials:"dns_timeweb_api_key = <token>", propagation_seconds:300}`, `subject=CN = logs.b244.ru`, `issuer=C = US, O = Let's Encrypt, CN = YE2`, `expires 2027-03-07`.
 
-## Что не работает и почему
+## Причина прошлых отказов (доказано)
 
-- Выпуск сертификата через NPM API отклоняется схемой: `POST /api/nginx/certificates` с `meta.letsencrypt_email` + `meta.letsencrypt_agree` + `meta.dns_challenge` → `400 data/meta must NOT have additional properties`; минимальное тело `{"provider":"letsencrypt","domain_names":["logs.b244.ru"],"meta":{"dns_challenge":true}}` → `404 Not Found`.
-- Значит в этой сборке NPM поля DNS-challenge (`dns_challenge`, `dns_provider`, `dns_provider_credentials`) в API сертификатов отсутствуют; проверено на 2 разных телах.
-- HTTP-01 на этом сервере не работает: обратный путь к валидаторам Let's Encrypt отфильтрован; политика запрещает ручной `certbot`, правку `data/custom_ssl/**` и `data/nginx/proxy_host/*.conf`.
-- Все существующие LE-сертификаты NPM имеют `meta.dns_challenge: false` и выданы, когда HTTP-01 ещё проходил; готового сертификата, покрывающего `logs.b244.ru`, в списке нет.
+- `propagation_seconds: 60` недостаточно: TXT `_acme-challenge.logs.b244.ru` появляется в `ns1.timeweb.ru` на 100–120-й секунде → Let's Encrypt видел `DNS problem: NXDOMAIN` и сжигал лимит (5 неудач на домен в час).
+- В `meta` запрещены `letsencrypt_email` и `letsencrypt_agree` → `400 data/meta must NOT have additional properties`.
+- `dns_provider` должен быть ключом из `/app/certbot/dns-plugins.json`, то есть `timeweb`, а не имя пакета `certbot-dns-timeweb`.
+- `curl` в инструменте с `-m 90` обрывал запрос: NPM отвечает только после 300 с ожидания → `curl transport error`.
+- Токен TimeWeb берётся из `secrets/system/infra/timeweb/.env`; токен из `/root/.twcrc` к зоне не имеет доступа (`count 0` доменов).
 
-## Что это значит для приложения
+## Воспроизведение для нового домена
 
-- Пока сертификата нет, приложение не может отправлять архив по `https://logs.b244.ru/upload`; адрес переопределяется настройкой `logUploadUrl` в конфиге приложения.
-- Приёмник доступен локально (`http://127.0.0.1:8790/upload`), поэтому отправку можно проверить на сервере без TLS.
+`bin/npm-dns01-cert <domain> --host <proxy-host-id>` в `/root/workspaces/tools`: создаёт сертификат через API NPM, ждёт `expires_on`, привязывает `certificate_id` и `ssl_forced` к хосту, проверяет `https://<domain>/health`.
 
-## Следующее допустимое действие
+Для хоста, чей апстрим живёт на петлевом адресе хоста, нужен socat-мост в сети `nginx-proxy-manager_default`, как `logs-upstream`.
 
-- Вернуть DNS-challenge в NPM одним из двух способов: обновить NPM до сборки, где API сертификатов принимает `dns_challenge`, либо выпустить сертификат через панель NPM (UI: SSL Certificates → Add → DNS Challenge → провайдер `certbot-dns-timeweb`, токен TimeWeb). Оба варианта не требуют ручного `certbot` и не нарушают политику.
+## Проверки
+
+- `curl -s -o /dev/null -w '%{http_code} %{ssl_verify_result}' https://logs.b244.ru/health` → `200 0`
+- `curl -s https://logs.b244.ru/health` → `{"ok":true}`
+- `curl -s -o /dev/null -w '%{http_code}' http://logs.b244.ru/health` → `301`
+- сдача архива: `POST https://logs.b244.ru/upload` с `X-Report-Id` → `{"ok":true,...}`, файл появляется в `/root/workspaces/system/logs/ytdownloader/<id>.zip`
