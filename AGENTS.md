@@ -92,3 +92,7 @@ Desktop audio and video downloader GUI powered by Electron, yt-dlp, and FFmpeg.
 Контракт работы агентов: [docs/agents/AGENT-CONTRACT.md](docs/agents/AGENT-CONTRACT.md).
 Тесты запускайте через `PLAYWRIGHT_HTML_OUTPUT_DIR=/tmp/pw xvfb-run -a npx playwright test --workers=1`.
 Прямой пуш в `main` запрещён.
+
+## Скорость и тестирование
+
+Один цикл — один атом Codex, затем короткий прогон только затронутых спек (`-g` или один файл). Полный прогон запускается 1 раз за волну перед слиянием. Параллельно запускать не более 1 Playwright. После каждого блока сразу выполнить commit → PR → squash merge. Отчитываться владельцу в каждом цикле. Постоянная дорожная карта: [specs/002-logs-updates/tasks.md](specs/002-logs-updates/tasks.md).
