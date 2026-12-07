@@ -16,6 +16,7 @@ const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSyn
 const path = require("path");
 const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
+const { classifyIncident } = require("./src/incident-rules");
 const { platform, homedir } = require("os");
 const { spawn } = require("node:child_process");
 
@@ -274,7 +275,6 @@ const appState = {
 };
 
 function recordIncident({ component, op = "", code = "" }) {
-	if (appState.isQuitting || code === "cancelled" || code === -3) return;
 	const key = `${component}:${op}:${String(code)}`;
 	const now = Date.now();
 	const recordedAt = appState.incidents.keys.get(key);
@@ -1178,7 +1178,8 @@ function registerIpcHandlers() {
 	});
 	ipcMain.on("ytdlp:error", (event, payload) => {
 		if (!fromMain(event)) return;
-		recordIncident({ component: "ytdlp", code: payload?.code, op: payload?.op });
+		const classification = classifyIncident({ code: payload?.code, isCancelled: appState.isCancelled === true, isQuitting: appState.isQuitting === true });
+		if (classification.incident === true) recordIncident({ component: "ytdlp", code: payload?.code, op: payload?.op });
 	});
 	ipcMain.handle("get-main-logs", () => mainLogs);
 	ipcMain.on("append-event-log", (_event, payload) => {
