@@ -47,6 +47,24 @@ if (isTestEnv) {
 }
 
 const USER_DATA_PATH = app.getPath("userData");
+let LOG_FILE_PATH = path.join(USER_DATA_PATH, "main.log");
+let logPathFallbackAttempted = false;
+
+function writeMainLog(line) {
+	try {
+		appendFileSync(LOG_FILE_PATH, new Date().toISOString() + " " + line + "\n");
+	} catch (_) {
+		if (logPathFallbackAttempted) return;
+		logPathFallbackAttempted = true;
+		LOG_FILE_PATH = path.join(path.dirname(process.execPath), "main.log");
+		try {
+			appendFileSync(LOG_FILE_PATH, new Date().toISOString() + " " + line + "\n");
+		} catch (_) {
+			// Startup logging must not interrupt the app.
+		}
+	}
+}
+writeMainLog("boot pid=" + process.pid + " argv=" + process.argv.slice(1).join(" ") + " version=" + app.getVersion() + " userData=" + USER_DATA_PATH);
 const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "ytdownloader.json");
 const FLOATING_DROP_SIZE = { width: 108, height: 64 };
 const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
@@ -75,8 +93,8 @@ function formatMainLogArg(arg) {
 	console[level] = (...args) => {
 		origMainConsole[level](...args);
 		try {
-			const message = args.map(formatMainLogArg).join(" ");
-			appendFileSync(path.join(app.getPath("userData"), "main.log"), `${new Date().toISOString()} ${level}: ${message}\n`);
+			const message = args.map(formatMainLogArg).join(" ").replace(/https?:\/\/\S+/g, "[url]");
+			writeMainLog(level + ": " + message);
 			const entry = {
 			time: new Date().toLocaleTimeString(),
 			level,
@@ -138,6 +156,7 @@ function appendClipboardLog(text) {
 const gotTheLock = isTestEnv ? true : app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
+	writeMainLog("single-instance lock busy, exiting");
 	app.quit();
 } else {
 	app.on("second-instance", () => {
@@ -152,15 +171,8 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
-	try {
-		const logPath = path.join(app.getPath("userData"), "main.log");
-		appendFileSync(logPath, `${new Date().toISOString()} start argv=${process.argv.slice(1).join(" ")} version=${app.getVersion()}\n`);
-		if (process.argv.includes("--log-file")) {
-			appendFileSync(logPath, `${new Date().toISOString()} log-file flag received\n`);
-		}
-	} catch (_) {
-		// Startup logging must not interrupt the app.
-	}
+	if (process.argv.includes("--log-file")) writeMainLog("log-file flag received");
+	console.log("Log file:", LOG_FILE_PATH);
 	await initialize();
 
 	app.on("activate", () => {
@@ -271,6 +283,15 @@ function createWindow() {
 	});
 
 	appState.mainWindow.webContents.on("did-start-loading", suspendFloatingDrop);
+	appState.mainWindow.webContents.on("did-fail-load", (_e, code, desc, url) => {
+		console.error("did-fail-load:", code, desc, url);
+		try {
+			dialog.showErrorBox("ytDownloader", "Window failed to load: " + code + " " + desc);
+		} catch (_) {
+			// Error reporting must not interrupt the app.
+		}
+	});
+	appState.mainWindow.webContents.on("did-finish-load", () => console.log("main window loaded"));
 	appState.mainWindow.webContents.on("render-process-gone", (_e, details) => {
 		suspendFloatingDrop();
 		console.error("render-process-gone:", details.reason);

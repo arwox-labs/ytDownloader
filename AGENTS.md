@@ -78,3 +78,13 @@ Desktop audio and video downloader GUI powered by Electron, yt-dlp, and FFmpeg.
 5. **Testing**:
    - Add unit/integration specs to `tests/*.spec.js`.
    - When testing Electron flows, use the test helper in `tests/helpers/electronApp.js` with mocked `yt-dlp` output (`__mockYtDlp`).
+
+## Жёсткие правила работы
+- Один проект — один каталог; копии, каталоги с суффиксами `-wt-` и `-backup` запрещены.
+- Задача — атом с 6 полями: цель, до 3 файлов, контракт, 1–3 проверки, запреты и условие провала; объём — до 2500 знаков.
+- Код, тесты, конфиги и документы пишет только `codex-role builder` или `codex-role tester`; лид пишет атомы, выполняет git-доставку и ворота.
+- Доказательство: строка `RUNNER role=… model=… rc=0` и вывод команды проверки.
+- Без прогона тестов результат владельцу не возвращается.
+- Логи `main.log`, `clipboard.log` и `ytdlp.log` хранятся в `app.getPath("userData")`; путь печатается в консоль строкой `Log file:`.
+- Слияние выполняется только через PR squash; защита `main` возвращается к 1 ревью.
+- Задача не сдаётся, если проверка не запускалась, диф больше задачи или затронуты чужие файлы.

@@ -39,3 +39,5 @@
 
 ## Stop conditions
 - Do not merge if a check fails, the diff is larger than the task, or unrelated files appear.
+
+- [Project workflow](WORKFLOW.md)
