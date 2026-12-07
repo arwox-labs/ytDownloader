@@ -274,28 +274,63 @@ const appState = {
 	registeredHotkeyAccelerator: null,
 };
 
-function loadConfiguration() {
+async function loadConfiguration() {
 	try {
-		const config = JSON.parse(readFileSync(CONFIG_FILE_PATH, "utf8"));
-		if (config && typeof config === "object" && !Array.isArray(config)) {
-			appState.config = config;
-			return;
-		}
-		throw new Error("configuration must be a JSON object");
+		const fileContent = await fs.readFile(CONFIG_FILE_PATH, "utf8");
+		appState.config = JSON.parse(fileContent);
 	} catch (error) {
-		appState.config = {};
-		writeMainLog("config-load error: " + error.message);
+		console.log(
+			"Could not load config file, using defaults.",
+			error.message,
+		);
+		appState.config = {
+			bounds: { width: 900, height: 640 },
+			isMaximized: false,
+		};
 	}
 }
 
 function saveConfiguration(config = appState.config) {
 	try {
-		writeFileSync(CONFIG_FILE_PATH, JSON.stringify(config, null, 2), "utf8");
+		const temporaryPath = `${CONFIG_FILE_PATH}.tmp`;
+		writeFileSync(temporaryPath, JSON.stringify(config, null, 2), { mode: 0o600 });
+		renameSync(temporaryPath, CONFIG_FILE_PATH);
 		return true;
 	} catch (error) {
-		writeMainLog("config-save error: " + error.message);
+		console.error("Failed to save configuration:", error);
 		return false;
 	}
+}
+
+async function loadTranslations() {
+	const locale = isTestEnv ? "en" : app.getSystemLocale();
+	const defaultLangPath = path.join(__dirname, "translations", "en.json");
+	let fallbackData = {};
+	try {
+		const defaultContent = await fs.readFile(defaultLangPath, "utf8");
+		fallbackData = JSON.parse(defaultContent);
+	} catch (e) {
+		console.error("Failed to load default translations:", e);
+	}
+
+	let langPath = path.join(__dirname, "translations", `${locale}.json`);
+	let localeData = {};
+	if (locale !== "en") {
+		try {
+			await fs.access(langPath);
+			const fileContent = await fs.readFile(langPath, "utf8");
+			localeData = JSON.parse(fileContent);
+		} catch {
+			const baseCode = locale.split("-")[0];
+			const altPath = path.join(__dirname, "translations", `${baseCode}.json`);
+			try {
+				const altContent = await fs.readFile(altPath, "utf8");
+				localeData = JSON.parse(altContent);
+			} catch (_) { }
+		}
+	}
+
+	appState.loadedLanguage = { ...fallbackData, ...localeData };
 }
 
 function recordIncident({ component, op = "", code = "" }) {
