@@ -19,6 +19,10 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Set app version from release tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node -e "const fs=require('fs');const p=require('./package.json');p.version=process.env.TAG.replace(/^v/,'');fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
       - name: Build portable release
         run: npm run portable
       - name: Publish GitHub Release
@@ -27,3 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" release/YTDownloader_Portable.exe release/latest.json --draft=false --title "$TAG"
+      - name: Prune old releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-prune.js --keep 2
