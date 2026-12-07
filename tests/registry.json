@@ -1,0 +1,18 @@
+{
+	"features": {
+		"argument-parser": { "spec": "tests/args-parser.spec.js", "selector": "", "owner": "T1" },
+		"compressor-page-compression": { "spec": "tests/compressor-page-compression.spec.js", "selector": "", "owner": "T1" },
+		"floating-drop": { "spec": "tests/floating-drop.spec.js", "selector": "", "owner": "T1" },
+		"format-video-codec": { "spec": "tests/format-video-codec.spec.js", "selector": "", "owner": "T1" },
+		"incidents": { "spec": "tests/incidents.spec.js", "selector": "", "owner": "T1" },
+		"logs": { "spec": "tests/logs.spec.js", "selector": "", "owner": "T1" },
+		"main-page-downloads": { "spec": "tests/main-page-downloads.spec.js", "selector": "", "owner": "T1" },
+		"mode-transitions": { "spec": "tests/mode-transitions.spec.js", "selector": "", "owner": "T1" },
+		"playlist-page-downloads": { "spec": "tests/playlist-page-downloads.spec.js", "selector": "", "owner": "T1" },
+		"playlist-preferences-integration": { "spec": "tests/playlist-preferences-integration.spec.js", "selector": "", "owner": "T1" },
+		"preferences-integration": { "spec": "tests/preferences-integration.spec.js", "selector": "", "owner": "T1" },
+		"preferences-page": { "spec": "tests/preferences-page.spec.js", "selector": "", "owner": "T1" },
+		"sidebar": { "spec": "tests/sidebar.spec.js", "selector": "", "owner": "T1" },
+		"config-load": { "spec": "tests/regressions/config-load.spec.js", "selector": "", "owner": "T1" }
+	}
+}
