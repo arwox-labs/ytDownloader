@@ -277,7 +277,7 @@ const playlistDownloader = {
 		this.config.concurrentFragments =
 			Number.isFinite(prefFragments) && prefFragments >= 1
 				? Math.min(16, Math.floor(prefFragments))
-				: 1;
+				: 4;
 	},
 
 	initEventListeners() {
@@ -999,8 +999,7 @@ const playlistDownloader = {
 
 			const concurrentFragments =
 				this.config.concurrentFragments ||
-				Number(localStorage.getItem("concurrentFragments")) ||
-				1;
+				Number(localStorage.getItem("concurrentFragments")) || 4;
 
 			const args = [
 				"--no-playlist",
@@ -1207,8 +1206,7 @@ const playlistDownloader = {
 		);
 		const concurrentFragments =
 			this.config.concurrentFragments ||
-			Number(localStorage.getItem("concurrentFragments")) ||
-			1;
+			Number(localStorage.getItem("concurrentFragments")) || 4;
 
 		return [
 			"--yes-playlist",
