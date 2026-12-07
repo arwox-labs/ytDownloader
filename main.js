@@ -157,7 +157,7 @@ function writeMainLog(line) {
 	}
 }
 writeMainLog("boot pid=" + process.pid + " argv=" + process.argv.slice(1).join(" ") + " version=" + app.getVersion() + " userData=" + USER_DATA_PATH);
-const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "ytdownloader.json");
+const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "config.json");
 const FLOATING_DROP_SIZE = { width: 108, height: 64 };
 const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
 
@@ -273,6 +273,30 @@ const appState = {
 	/** @type {string | null} Currently registered global hotkey accelerator */
 	registeredHotkeyAccelerator: null,
 };
+
+function loadConfiguration() {
+	try {
+		const config = JSON.parse(readFileSync(CONFIG_FILE_PATH, "utf8"));
+		if (config && typeof config === "object" && !Array.isArray(config)) {
+			appState.config = config;
+			return;
+		}
+		throw new Error("configuration must be a JSON object");
+	} catch (error) {
+		appState.config = {};
+		writeMainLog("config-load error: " + error.message);
+	}
+}
+
+function saveConfiguration(config = appState.config) {
+	try {
+		writeFileSync(CONFIG_FILE_PATH, JSON.stringify(config, null, 2), "utf8");
+		return true;
+	} catch (error) {
+		writeMainLog("config-save error: " + error.message);
+		return false;
+	}
+}
 
 function recordIncident({ component, op = "", code = "" }) {
 	const key = `${component}:${op}:${String(code)}`;
