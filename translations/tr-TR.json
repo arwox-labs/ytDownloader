@@ -129,7 +129,7 @@
 	"checkForUpdates": "Güncellemeleri denetle",
 	"checkingForUpdates": "Güncellemeler denetleniyor...",
 	"upToDate": "En son sürümü kullanıyorsunuz",
-	"updateAvailable": "Güncelleme mevcut",
+	"updateAvailable": "Yeni sürüm mevcut:",
 	"updateNow": "Şimdi Güncelle",
 	"skipThisVersion": "Bu sürümü atla",
 	"remindLater": "Daha sonra hatırlat",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Medya dönüştürücü, çoğullayıcı ve akış yoklayıcı",
 	"ffmpegVersionLabel": "ffmpeg sürümü",
 	"ffprobeVersionLabel": "ffprobe sürümü",
+	"ffprobePathLabel": "ffprobe yolu",
+	"portableTempHint": "Taşınabilir sürüm geçici bir klasöre açılır; özgün exe başlattığınız yerde kalır.",
 	"jsRuntimeSubtitle": "Ayıklayıcılar için JavaScript çalışma zamanı ortamı",
 	"builtinRuntimeDesc": "Yerleşik çalışma zamanı ortamı",
 	"concurrentFragments": "Eşzamanlı parçalar (indirme hızlandırma)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Güncellemeleri denetle",
+	"updateLatest": "En son sürüme sahipsiniz",
+	"updateInstall": "Güncellemeyi yükle",
+	"updateInstalling": "Güncelleme yükleniyor...",
+	"updateRestart": "Güncellemeyi uygulamak için yeniden başlatılıyor",
+	"updateFailed": "Güncelleme başarısız oldu"
 }

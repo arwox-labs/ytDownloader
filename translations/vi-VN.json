@@ -129,7 +129,7 @@
 	"checkForUpdates": "Kiểm tra cập nhật",
 	"checkingForUpdates": "Đang kiểm tra cập nhật...",
 	"upToDate": "Bạn đang sử dụng phiên bản mới nhất",
-	"updateAvailable": "Có bản cập nhật mới",
+	"updateAvailable": "Có phiên bản mới:",
 	"updateNow": "Cập nhật ngay",
 	"skipThisVersion": "Bỏ qua phiên bản này",
 	"remindLater": "Nhắc tôi sau",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Bộ chuyển đổi đa phương tiện, ghép kênh & thăm dò luồng",
 	"ffmpegVersionLabel": "Phiên bản ffmpeg",
 	"ffprobeVersionLabel": "Phiên bản ffprobe",
+	"ffprobePathLabel": "Đường dẫn ffprobe",
+	"portableTempHint": "Bản portable tự giải nén vào thư mục tạm; tệp exe gốc vẫn ở nơi bạn đã khởi chạy.",
 	"jsRuntimeSubtitle": "Môi trường thực thi JavaScript cho bộ trích xuất",
 	"builtinRuntimeDesc": "Môi trường thực thi tích hợp sẵn",
 	"concurrentFragments": "Phân đoạn đồng thời (tăng tốc tải xuống)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Kiểm tra bản cập nhật",
+	"updateLatest": "Bạn đang dùng phiên bản mới nhất",
+	"updateInstall": "Cài đặt bản cập nhật",
+	"updateInstalling": "Đang cài đặt bản cập nhật...",
+	"updateRestart": "Đang khởi động lại để áp dụng bản cập nhật",
+	"updateFailed": "Cập nhật thất bại"
 }

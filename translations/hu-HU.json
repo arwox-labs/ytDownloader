@@ -129,7 +129,7 @@
 	"checkForUpdates": "Frissítések keresése",
 	"checkingForUpdates": "Frissítések keresése...",
 	"upToDate": "A legújabb verziót használja",
-	"updateAvailable": "Frissítés elérhető",
+	"updateAvailable": "Új verzió érhető el:",
 	"updateNow": "Frissítés most",
 	"skipThisVersion": "Verzió kihagyása",
 	"remindLater": "Emlékeztessen később",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Médiakonvertáló, multiplexer és adatfolyam-vizsgáló",
 	"ffmpegVersionLabel": "ffmpeg verzió",
 	"ffprobeVersionLabel": "ffprobe verzió",
+	"ffprobePathLabel": "ffprobe elérési útja",
+	"portableTempHint": "A hordozható kiadás egy ideiglenes mappába csomagolja ki magát; az eredeti exe ott marad, ahonnan elindította.",
 	"jsRuntimeSubtitle": "JavaScript futtatókörnyezet a kinyerőkhöz",
 	"builtinRuntimeDesc": "Beépített futtatókörnyezet",
 	"concurrentFragments": "Párhuzamos töredékek (letöltés gyorsítása)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Frissítések keresése",
+	"updateLatest": "A legújabb verziót használja",
+	"updateInstall": "Frissítés telepítése",
+	"updateInstalling": "Frissítés telepítése...",
+	"updateRestart": "Újraindítás a frissítés alkalmazásához",
+	"updateFailed": "A frissítés nem sikerült"
 }

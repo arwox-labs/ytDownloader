@@ -129,7 +129,7 @@
 	"checkForUpdates": "بررسی بروزرسانی‌ها",
 	"checkingForUpdates": "در حال بررسی بروزرسانی‌ها...",
 	"upToDate": "شما از آخرین نسخه استفاده می‌کنید",
-	"updateAvailable": "بروزرسانی جدید در دسترس است",
+	"updateAvailable": "نسخهٔ جدید موجود است:",
 	"updateNow": "بروزرسانی اکنون",
 	"skipThisVersion": "رد کردن این نسخه",
 	"remindLater": "بعداً یادآوری کن",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "مبدل چندرسانه‌ای، چندگانه‌ساز و بررسی‌کننده جریان",
 	"ffmpegVersionLabel": "نسخه ffmpeg",
 	"ffprobeVersionLabel": "نسخه ffprobe",
+	"ffprobePathLabel": "مسیر ffprobe",
+	"portableTempHint": "نسخهٔ قابل‌حمل در پوشه‌ای موقت استخراج می‌شود؛ فایل exe اصلی در همان جایی می‌ماند که آن را اجرا کردید.",
 	"jsRuntimeSubtitle": "محیط اجرای جاوااسکریپت برای استخراج‌کننده‌ها",
 	"builtinRuntimeDesc": "محیط اجرای داخلی",
 	"concurrentFragments": "قطعات همزمان (شتاب دانلود)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "بررسی به‌روزرسانی‌ها",
+	"updateLatest": "آخرین نسخه را دارید",
+	"updateInstall": "نصب به‌روزرسانی",
+	"updateInstalling": "در حال نصب به‌روزرسانی...",
+	"updateRestart": "راه‌اندازی مجدد برای اعمال به‌روزرسانی",
+	"updateFailed": "به‌روزرسانی ناموفق بود"
 }

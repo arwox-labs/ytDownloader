@@ -129,7 +129,7 @@
 	"checkForUpdates": "檢查更新",
 	"checkingForUpdates": "正在檢查更新...",
 	"upToDate": "目前已是最新版本",
-	"updateAvailable": "發現新版本",
+	"updateAvailable": "有新版本可用：",
 	"updateNow": "立即更新",
 	"skipThisVersion": "略過此版本",
 	"remindLater": "稍後提醒",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "媒體轉換器、多工器與串流探測器",
 	"ffmpegVersionLabel": "ffmpeg 版本",
 	"ffprobeVersionLabel": "ffprobe 版本",
+	"ffprobePathLabel": "ffprobe 路徑",
+	"portableTempHint": "可攜版會解壓到暫存資料夾；原始 exe 會留在你啟動它的位置。",
 	"jsRuntimeSubtitle": "擷取器的 JavaScript 執行環境",
 	"builtinRuntimeDesc": "內建執行環境",
 	"concurrentFragments": "並行分段（下載加速）",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "檢查更新",
+	"updateLatest": "您已使用最新版本",
+	"updateInstall": "安裝更新",
+	"updateInstalling": "正在安裝更新...",
+	"updateRestart": "正在重新啟動以套用更新",
+	"updateFailed": "更新失敗"
 }

@@ -12,7 +12,8 @@ const {
 	exec,
 	env,
 	__dirname,
-	windowsStore,
+	dirname,
+	tmpdir,
 } = window.electronAPI;
 
 function initPreferencesUI() {
@@ -532,7 +533,7 @@ function initPreferences() {
 		const sourceBox = getId("ytdlpSourceBox");
 		if (sourceBox) sourceBox.style.display = "none";
 	} else {
-		const ytdlpSource = localStorage.getItem("ytdlpSource") || "nightly";
+		const ytdlpSource = localStorage.getItem("ytdlpSource") || "stable";
 		const ytdlpSourceSelect = getId("ytdlpSource");
 		if (ytdlpSourceSelect) {
 			ytdlpSourceSelect.value = ytdlpSource;
@@ -1200,6 +1201,38 @@ function initPreferences() {
 	bindCheckboxToStorage("showMoreFormats", "showMoreFormats", "true", "false");
 	bindCheckboxToStorage("embedThumbnail", "embedThumbnail", "true", "false", null, true);
 
+	const checkUpdateBtn = getId("checkUpdateBtn");
+	const updateStatus = getId("updateStatus");
+	let availableUpdate = null;
+	if (checkUpdateBtn && updateStatus) {
+		checkUpdateBtn.addEventListener("click", async () => {
+			try {
+				if (!availableUpdate) {
+					const res = await window.electronAPI.ipcRenderer.invoke("update:check");
+					if (!res || !res.ok) throw new Error(res && res.error ? res.error : "Update check failed");
+					if (!res.available) {
+						updateStatus.textContent = window.i18n.__("updateLatest");
+						return;
+					}
+					availableUpdate = res;
+					updateStatus.textContent = `${window.i18n.__("updateAvailable")} ${res.version}`;
+					checkUpdateBtn.textContent = window.i18n.__("updateInstall");
+					return;
+				}
+
+				const downloaded = await window.electronAPI.ipcRenderer.invoke("update:download");
+				if (!downloaded || !downloaded.ok) throw new Error(downloaded && downloaded.error ? downloaded.error : "Update download failed");
+				updateStatus.textContent = window.i18n.__("updateInstalling");
+				const applied = await window.electronAPI.ipcRenderer.invoke("update:apply", { path: downloaded.path, url: downloaded.url });
+				if (!applied || !applied.ok) throw new Error(applied && applied.error ? applied.error : "Update apply failed");
+				updateStatus.textContent = window.i18n.__("updateRestart");
+			} catch (error) {
+				updateStatus.textContent = window.i18n.__("updateFailed");
+				console.error("Failed to check or install application update:", error);
+			}
+		});
+	}
+
 	// Updates section controls
 	const updateChannelSelect = getId("updateChannelSelect");
 	if (updateChannelSelect) {
@@ -1247,7 +1280,7 @@ function initDependenciesTab() {
 
 	const rawYtdlpSource = localStorage.getItem("ytdlpSource") || "bundled";
 	const currentYtdlpSource = rawYtdlpSource === "system" ? "system" : "bundled";
-	const currentYtdlpChannel = localStorage.getItem("ytdlpChannel") || (["nightly", "stable", "master"].includes(rawYtdlpSource) ? rawYtdlpSource : "nightly");
+	const currentYtdlpChannel = localStorage.getItem("ytdlpChannel") || (["nightly", "stable", "master"].includes(rawYtdlpSource) ? rawYtdlpSource : "stable");
 	const currentFfmpegSource = localStorage.getItem("ffmpegSource") || "bundled";
 
 	if (depYtdlpSource) {
@@ -1338,6 +1371,7 @@ function initDependenciesTab() {
 		const ffmpegVerEl = getId("depFfmpegVersion");
 		const ffprobeVerEl = getId("depFfprobeVersion");
 		const ffmpegPathEl = getId("depFfmpegPath");
+		const ffprobePathEl = getId("depFfprobePath");
 
 		const setFfmpegUI = (ver, p, isErr) => {
 			if (ffmpegVerEl) {
@@ -1352,6 +1386,21 @@ function initDependenciesTab() {
 				ffprobeVerEl.style.color = isErr ? "var(--red, #ff5555)" : "";
 			}
 		};
+		const setFfprobePath = (p) => {
+			const pathEl = ffprobePathEl || getId("depFfprobePath");
+			if (pathEl) pathEl.textContent = p;
+		};
+		const portableTempHint = getId("portableTempHint");
+		if (portableTempHint) {
+			const tmpPath = tmpdir ? tmpdir() : "";
+			const appPath = typeof process !== "undefined" ? process.execPath || "" : "";
+			const normalizedTmp = tmpPath.replace(/[\\/]+$/, "");
+			const normalizedApp = appPath.replace(/\\/g, "/").toLowerCase();
+			const normalizedTmpForCheck = normalizedTmp.replace(/\\/g, "/").toLowerCase();
+			const inTemp = normalizedTmpForCheck && (normalizedApp === normalizedTmpForCheck || normalizedApp.startsWith(`${normalizedTmpForCheck}/`));
+			const portableEnv = typeof process !== "undefined" && process.env && process.env.PORTABLE_EXECUTABLE_FILE;
+			portableTempHint.textContent = portableEnv || inTemp ? window.i18n.__("portableTempHint") : "";
+		}
 
 		if (isTestMode) {
 			setFfmpegUI("6.0", "mock-ffmpeg", false);
@@ -1363,6 +1412,7 @@ function initDependenciesTab() {
 			if (!exec || !platform) {
 				setFfmpegUI(notFoundText(), "", true);
 				setFfprobeUI(notFoundText(), true);
+				setFfprobePath(notFoundText());
 				return;
 			}
 			const ffmpegCmd = platform() === "win32" ? "where ffmpeg" : "which ffmpeg";
@@ -1387,8 +1437,10 @@ function initDependenciesTab() {
 			exec(ffprobeCmd, (err, stdout) => {
 				if (err || !stdout || !stdout.trim()) {
 					setFfprobeUI(notFoundText(), true);
+					setFfprobePath(notFoundText());
 				} else {
 					const sysPath = stdout.trim().split(/\r?\n/)[0].trim();
+					setFfprobePath(sysPath);
 					exec(`"${sysPath}" -version`, (verErr, verOut) => {
 						if (verErr || !verOut) {
 							setFfprobeUI(notFoundText(), true);
@@ -1401,45 +1453,45 @@ function initDependenciesTab() {
 				}
 			});
 		} else {
-			let bundledFfmpegBin = "";
 			const exeName = platform && platform() === "win32" ? "ffmpeg.exe" : "ffmpeg";
-			if (windowsStore && homedir) {
-				bundledFfmpegBin = join(homedir(), ".ytDownloader", "ffmpeg", "bin", exeName);
-			} else if (__dirname) {
-				bundledFfmpegBin = join(__dirname, "..", "ffmpeg", "bin", exeName);
-				if (!fs.existsSync(bundledFfmpegBin) && homedir) {
-					bundledFfmpegBin = join(homedir(), ".ytDownloader", "ffmpeg", "bin", exeName);
-				}
-			} else if (homedir) {
-				bundledFfmpegBin = join(homedir(), ".ytDownloader", "ffmpeg", "bin", exeName);
-			}
+			const exeFfprobeName = exeName === "ffmpeg.exe" ? "ffprobe.exe" : "ffprobe";
+			const bundledDir = __dirname ? join(__dirname, "..", "ffmpeg", "bin") : "";
+			const userDir = homedir ? join(homedir(), ".ytDownloader", "ffmpeg", "bin") : "";
+			const findBundledBinary = (name) => {
+				const bundledPath = bundledDir ? join(bundledDir, name) : "";
+				if (bundledPath && fs && fs.existsSync(bundledPath)) return bundledPath;
+				const userPath = userDir ? join(userDir, name) : "";
+				return userPath && fs && fs.existsSync(userPath) ? userPath : "";
+			};
+			const bundledFfmpegBin = findBundledBinary(exeName);
+			const bundledFfprobeBin = findBundledBinary(exeFfprobeName);
 			if (bundledFfmpegBin && fs && fs.existsSync && fs.existsSync(bundledFfmpegBin)) {
 				exec(`"${bundledFfmpegBin}" -version`, (err, stdout) => {
 					if (!err && stdout) {
 						const firstLine = stdout.trim().split(/\r?\n/)[0] || "";
 						const match = firstLine.match(/ffmpeg version (\S+)/i);
-						setFfmpegUI(match ? match[1] : bundledText(), bundledFfmpegBin, false);
+						setFfmpegUI(match ? match[1] : bundledText(), dirname ? dirname(bundledFfmpegBin) : bundledFfmpegBin, false);
 					} else {
-						setFfmpegUI(bundledText(), bundledFfmpegBin, false);
+						setFfmpegUI(bundledText(), dirname ? dirname(bundledFfmpegBin) : bundledFfmpegBin, false);
 					}
 				});
-				const bundledFfprobeBin = bundledFfmpegBin.replace(/ffmpeg(\.exe)?$/, "ffprobe$1");
-				if (fs.existsSync(bundledFfprobeBin)) {
-					exec(`"${bundledFfprobeBin}" -version`, (err, stdout) => {
-						if (!err && stdout) {
-							const firstLine = stdout.trim().split(/\r?\n/)[0] || "";
-							const match = firstLine.match(/ffprobe version (\S+)/i);
-							setFfprobeUI(match ? match[1] : bundledText(), false);
-						} else {
-							setFfprobeUI(bundledText(), false);
-						}
-					});
-				} else {
-					setFfprobeUI(bundledText(), false);
-				}
 			} else {
 				setFfmpegUI(bundledText(), bundledFfmpegBin || "", false);
+			}
+			if (bundledFfprobeBin && fs && fs.existsSync && fs.existsSync(bundledFfprobeBin)) {
+				setFfprobePath(bundledFfprobeBin);
+				exec(`"${bundledFfprobeBin}" -version`, (err, stdout) => {
+					if (!err && stdout) {
+						const firstLine = stdout.trim().split(/\r?\n/)[0] || "";
+						const match = firstLine.match(/ffprobe version (\S+)/i);
+						setFfprobeUI(match ? match[1] : bundledText(), false);
+					} else {
+						setFfprobeUI(bundledText(), false);
+					}
+				});
+			} else {
 				setFfprobeUI(bundledText(), false);
+				setFfprobePath(notFoundText());
 			}
 		}
 	}
@@ -1478,9 +1530,23 @@ function initDependenciesTab() {
 			targetPath = join(homedir(), ".ytDownloader", exeName);
 		}
 
-		if (window.electronAPI && window.electronAPI.YTDlpWrap && typeof window.electronAPI.YTDlpWrap.downloadFromGithub === "function") {
+		const newPath = `${targetPath}.new`;
+		const backupPath = `${targetPath}.bak`;
+		const failUpdate = async (reason) => {
+			try {
+				if (window.electronAPI.promises && window.electronAPI.promises.unlink) {
+					await window.electronAPI.promises.unlink(newPath);
+				}
+			} catch (cleanupError) {
+				console.error("Failed to remove temporary yt-dlp update:", cleanupError);
+			}
+			console.error("Failed to update yt-dlp:", reason);
+			if (versionEl) versionEl.textContent = "Update failed, current version kept";
+		};
+
+		if (targetPath && window.electronAPI && window.electronAPI.YTDlpWrap && typeof window.electronAPI.YTDlpWrap.downloadFromGithub === "function") {
 			window.electronAPI.YTDlpWrap.downloadFromGithub(
-				targetPath,
+				`${targetPath}.new`,
 				undefined,
 				undefined,
 				(progress) => {
@@ -1489,16 +1555,39 @@ function initDependenciesTab() {
 					}
 				},
 				channelVal
-			).then(() => {
+			).then(() => new Promise((resolve, reject) => {
+				window.electronAPI.exec(`"${targetPath}.new" --version`, { timeout: 15000 }, (err, stdout, stderr) => {
+					const output = (stdout || "").trim();
+					if (err || !/^\d{4}\.\d{2}\.\d{2}/.test(output)) {
+						reject(err || new Error(`Unexpected yt-dlp version output: ${output || stderr || "empty output"}`));
+						return;
+					}
+					resolve(output);
+				});
+			})).then(async () => {
+				const promises = window.electronAPI.promises;
+				if (!promises || typeof promises.rename !== "function") {
+					throw new Error("Filesystem rename is unavailable");
+				}
+				const currentExists = fs && fs.existsSync && fs.existsSync(targetPath);
+				if (currentExists) {
+					try { await promises.unlink(backupPath); } catch (err) { if (err.code !== "ENOENT") throw err; }
+					await promises.rename(targetPath, backupPath);
+				}
+				try {
+					await promises.rename(newPath, targetPath);
+				} catch (err) {
+					if (currentExists) await promises.rename(backupPath, targetPath);
+					throw err;
+				}
 				localStorage.setItem("ytdlp", targetPath);
 				checkYtdlp();
 				window.dispatchEvent(new CustomEvent("ytdownloader-reload-binaries"));
 			}).catch((err) => {
-				console.error("Failed to download yt-dlp for channel:", channelVal, err);
-				checkYtdlp();
+				failUpdate(err);
 			});
 		} else {
-			checkYtdlp();
+			failUpdate(new Error("yt-dlp downloader is unavailable or target path could not be resolved"));
 		}
 	}
 

@@ -129,7 +129,7 @@
 	"checkForUpdates": "Tarkista päivitykset",
 	"checkingForUpdates": "Tarkistetaan päivityksiä...",
 	"upToDate": "Käytössäsi on uusin versio",
-	"updateAvailable": "Päivitys saatavilla",
+	"updateAvailable": "Uusi versio saatavilla:",
 	"updateNow": "Päivitä nyt",
 	"skipThisVersion": "Ohita tämä versio",
 	"remindLater": "Muistuta myöhemmin",
@@ -311,6 +311,8 @@
 	"ffmpegSubtitle": "Mediamuunnin, multiplekseri ja virrantutkija",
 	"ffmpegVersionLabel": "ffmpeg-versio",
 	"ffprobeVersionLabel": "ffprobe-versio",
+	"ffprobePathLabel": "ffprobe-polku",
+	"portableTempHint": "Kannettava versio purkautuu väliaikaiseen kansioon; alkuperäinen exe jää käynnistyspaikkaan.",
 	"jsRuntimeSubtitle": "JavaScript-ajoympäristö erottimille",
 	"builtinRuntimeDesc": "Sisäänrakennettu ajoympäristö",
 	"concurrentFragments": "Samanaikaiset fragmentit (latauksen kiihdytys)",
@@ -365,5 +367,11 @@
 	"floatingDropOpen": "Open batch downloads",
 	"floatingDropAdded": "Link accepted",
 	"floatingDropDuplicate": "Already added",
-	"floatingDropSettingsError": "Could not update floating basket settings"
+	"floatingDropSettingsError": "Could not update floating basket settings",
+	"checkUpdate": "Tarkista päivitykset",
+	"updateLatest": "Käytössäsi on uusin versio",
+	"updateInstall": "Asenna päivitys",
+	"updateInstalling": "Asennetaan päivitystä...",
+	"updateRestart": "Käynnistetään uudelleen päivityksen käyttöön ottamiseksi",
+	"updateFailed": "Päivitys epäonnistui"
 }
