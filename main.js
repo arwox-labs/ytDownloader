@@ -76,9 +76,7 @@ function formatMainLogArg(arg) {
 		origMainConsole[level](...args);
 		try {
 			const message = args.map(formatMainLogArg).join(" ");
-			if (process.argv.includes("--log-file")) {
-				appendFileSync(path.join(app.getPath("userData"), "main.log"), `${new Date().toISOString()} ${level}: ${message}\n`);
-			}
+			appendFileSync(path.join(app.getPath("userData"), "main.log"), `${new Date().toISOString()} ${level}: ${message}\n`);
 			const entry = {
 			time: new Date().toLocaleTimeString(),
 			level,
@@ -154,6 +152,15 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
+	try {
+		const logPath = path.join(app.getPath("userData"), "main.log");
+		appendFileSync(logPath, `${new Date().toISOString()} start argv=${process.argv.slice(1).join(" ")} version=${app.getVersion()}\n`);
+		if (process.argv.includes("--log-file")) {
+			appendFileSync(logPath, `${new Date().toISOString()} log-file flag received\n`);
+		}
+	} catch (_) {
+		// Startup logging must not interrupt the app.
+	}
 	await initialize();
 
 	app.on("activate", () => {
@@ -264,7 +271,11 @@ function createWindow() {
 	});
 
 	appState.mainWindow.webContents.on("did-start-loading", suspendFloatingDrop);
-	appState.mainWindow.webContents.on("render-process-gone", suspendFloatingDrop);
+	appState.mainWindow.webContents.on("render-process-gone", (_e, details) => {
+		suspendFloatingDrop();
+		console.error("render-process-gone:", details.reason);
+	});
+	appState.mainWindow.webContents.on("preload-error", (_e, p, err) => console.error("preload-error:", p, err?.message));
 	appState.mainWindow.on("closed", () => {
 		pauseClipboardWatcher();
 		appState.mainWindow = null;
@@ -418,8 +429,11 @@ async function resumeClipboardWatcher() {
 
 			lastClipboardText = text;
 			let found = 0;
-			for (const candidate of text.split(/\s+/).filter(Boolean).slice(0, 20)) {
+			const matches = text.match(/https?:\/\/[^\s"'<>`]+/gi) || [];
+			appendClipboardLog(`text_changed tokens=${text.split(/\s+/).filter(Boolean).length} matches=${matches.length}`);
+			for (const match of matches.slice(0, 20)) {
 				try {
+					const candidate = match.replace(/#.*$/, "").replace(/[.,);]}+$/, "");
 					const url = new URL(candidate);
 					const host = url.hostname.toLowerCase();
 					let videoId = null;
@@ -438,7 +452,7 @@ async function resumeClipboardWatcher() {
 						appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
 						found++;
 						clipboardPendingSince = Date.now();
-						appendClipboardLog(`readMs=${readMs} video found`);
+						appendClipboardLog(`readMs=${readMs} host=${host}`);
 					}
 				} catch {
 					continue;
@@ -450,7 +464,7 @@ async function resumeClipboardWatcher() {
 		} finally {
 			readingClipboard = false;
 		}
-	}, 100);
+	}, 500);
 }
 
 function registerFloatingDropIpc() {
