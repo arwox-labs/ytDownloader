@@ -99,6 +99,9 @@ basket.onState((state) => {
 		renderQueue();
 	}
 	document.documentElement.style.setProperty("--basket-opacity", String(state.opacity));
+	if (Number.isFinite(state.scale)) {
+		document.documentElement.style.setProperty("--fd-scale", String(state.scale));
+	}
 	updateProgress(state.progress);
 	renderQueue();
 });
@@ -131,6 +134,11 @@ target.addEventListener("pointerup", (event) => {
 		clearTimeout(clickTimer);
 		return;
 	}
+	if (fdGrip.contains(event.target)) {
+		clickCount = 0;
+		clearTimeout(clickTimer);
+		return;
+	}
 	if (Math.hypot(event.screenX - startX, event.screenY - startY) >= 4) return;
 	clickCount += 1;
 	if (clickCount === 2) {
@@ -140,6 +148,11 @@ target.addEventListener("pointerup", (event) => {
 	} else {
 		clickTimer = setTimeout(() => { clickCount = 0; }, 400);
 	}
+});
+fdGrip.addEventListener("dblclick", (event) => {
+	event.preventDefault();
+	event.stopPropagation();
+	if (!dragging) basket.dragStart();
 });
 window.addEventListener("pointercancel", () => {
 	basket.dragEnd();

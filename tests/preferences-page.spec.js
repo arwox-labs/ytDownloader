@@ -24,6 +24,19 @@ test.describe("Preferences Page Tests", () => {
 		}
 	});
 
+	test("fragments default is four", async () => {
+		await page.addInitScript(() => localStorage.clear());
+		await page.reload();
+		await page.waitForFunction(() => typeof window.switchView === "function");
+		await page.evaluate(() => {
+			const el = document.getElementById("preferenceWin");
+			if (el) el.click();
+		});
+		await page.waitForSelector("#view-preferences.active");
+		await expect(page.locator("#concurrentFragments")).toHaveValue("4");
+		await expect(page.locator("#maxDownloads")).toHaveValue("5");
+	});
+
 	test("tab navigation switches active tab content", async () => {
 		// General tab active by default
 		await expect(page.locator("#generalTab")).toHaveClass(/active/);

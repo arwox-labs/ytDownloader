@@ -145,6 +145,16 @@ let dragTimer;
 let dragStartedAt;
 let lastClipboardText = "";
 let readingClipboard = false;
+const clipboardHealth = {
+	current: "A",
+	failStreak: 0,
+	scores: {
+		A: { ok: 0, empty: 0, junk: 0 },
+		B: { ok: 0, empty: 0, junk: 0 },
+		C: { ok: 0, empty: 0, junk: 0 },
+	},
+};
+const recentClipboardIds = new Map();
 let clipboardPendingSince = 0;
 let lastClipboardBusyLogAt = 0;
 let lastClipboardEmptyLogAt = 0;
@@ -155,6 +165,47 @@ function appendClipboardLog(text) {
 		appendFileSync(path.join(app.getPath("userData"), "clipboard.log"), `${new Date().toISOString()} ${text}\n`);
 	} catch {
 		// Clipboard logging must not interrupt the app.
+	}
+}
+
+async function readClipboardByStrategy() {
+	const printableEnough = (value) => (value.match(/[\x20-\x7E\u00A0-\uFFFF]/g) || []).length >= 3;
+	const read = async () => {
+		try { return (await clipboard.readText()).trim(); } catch { return ""; }
+	};
+	let strategy = clipboardHealth.current;
+	let text = await read();
+	if (strategy === "A" && (!text || text === lastClipboardText)) {
+		await new Promise((resolve) => setTimeout(resolve, 120));
+		strategy = "B";
+		text = await read();
+	} else if (strategy === "B" || strategy === "C") {
+		// Start with the strategy selected by the health tracker.
+	} else if (strategy !== "A") {
+		strategy = "A";
+	}
+	if (strategy === "C") {
+		text = text.replace(/[\x00-\x1F\x7F-\x9F]/g, "");
+	} else if (!/http/i.test(text) || !printableEnough(text)) {
+		strategy = "C";
+		text = (await read()).replace(/[\x00-\x1F\x7F-\x9F]/g, "");
+	}
+	return { text, strategy };
+}
+
+function recordClipboardResult(strategy, kind) {
+	clipboardHealth.scores[strategy][kind] += 1;
+	if (kind === "ok") {
+		clipboardHealth.failStreak = 0;
+		clipboardHealth.current = strategy;
+	} else {
+		clipboardHealth.failStreak += 1;
+		if (clipboardHealth.failStreak >= 3) {
+			const order = ["A", "B", "C"];
+			clipboardHealth.current = order[(order.indexOf(clipboardHealth.current) + 1) % order.length];
+			clipboardHealth.failStreak = 0;
+			appendClipboardLog(`strategy-switch current=${clipboardHealth.current}`);
+		}
 	}
 }
 
@@ -324,6 +375,7 @@ function getFloatingDropSettings() {
 		enabled: settings?.enabled !== false,
 		autoStart: settings?.autoStart !== false,
 		opacity: Number.isFinite(settings?.opacity) ? Math.min(1, Math.max(0.25, settings.opacity)) : 0.85,
+		scale: Number.isFinite(settings?.scale) ? Math.min(1.6, Math.max(0.8, settings.scale)) : 1,
 	};
 }
 
@@ -359,11 +411,12 @@ function suspendFloatingDrop() {
 function syncFloatingDropWindow() {
 	const { floatingDropWindow: win, floatingDropCount: count } = appState;
 	if (!win || !appState.floatingDropWindowReady) return;
-	const { opacity } = getFloatingDropSettings();
+	const { opacity, scale } = getFloatingDropSettings();
 	win.webContents.send("floating-drop:state", {
 		count,
 		total: appState.sessionAdded,
 		opacity,
+		scale,
 		progress: appState.floatingDropProgress,
 		queue: appState.floatingDropQueue,
 		labels: {
@@ -471,9 +524,10 @@ async function resumeClipboardWatcher() {
 
 		try {
 			const readStarted = Date.now();
-			const text = (await clipboard.readText()).trim();
+			const { text, strategy } = await readClipboardByStrategy();
 			const readMs = Date.now() - readStarted;
-			if (!text) {
+		if (!text) {
+				recordClipboardResult(strategy, "empty");
 				if (Date.now() - lastClipboardEmptyLogAt >= 60000) {
 					lastClipboardEmptyLogAt = Date.now();
 					appendClipboardLog("watch-tick empty");
@@ -490,8 +544,17 @@ async function resumeClipboardWatcher() {
 
 			lastClipboardText = text;
 			let found = 0;
+			let validIds = 0;
 			const matches = text.match(/https?:\/\/[^\s"'<>`]+/gi) || [];
 			appendClipboardLog(`text_changed tokens=${text.split(/\s+/).filter(Boolean).length} matches=${matches.length}`);
+		if ((strategy === "C" && text.length < 8) || !/http/i.test(text) || (text.match(/[\x20-\x7E\u00A0-\uFFFF]/g) || []).length < 3) {
+				recordClipboardResult(strategy, "junk");
+				const score = clipboardHealth.scores[strategy];
+				appendClipboardLog(`strategy=${strategy} score=ok:${score.ok} empty:${score.empty} junk:${score.junk}`);
+				appendClipboardLog("reject noturl");
+				appendClipboardLog("candidates=0");
+				return;
+			}
 			for (const match of matches.slice(0, 20)) {
 				try {
 					const candidate = match.replace(/#.*$/, "").replace(/[.,;:!?)\]}]+$/, "");
@@ -512,6 +575,17 @@ async function resumeClipboardWatcher() {
 					if (!videoId) appendClipboardLog("reject host=" + host);
 
 					if (videoId) {
+						validIds++;
+						const now = Date.now();
+						for (const [id, seenAt] of recentClipboardIds) {
+							if (now - seenAt > 60000) recentClipboardIds.delete(id);
+						}
+						const previous = recentClipboardIds.get(videoId);
+						if (previous !== undefined && now - previous <= 5000) {
+							appendClipboardLog(`dedupe videoId=${videoId}`);
+							continue;
+						}
+						recentClipboardIds.set(videoId, now);
 						appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
 						appState.sessionAdded += 1;
 						syncFloatingDropWindow();
@@ -523,6 +597,10 @@ async function resumeClipboardWatcher() {
 					appendClipboardLog("reject noturl");
 				}
 			}
+			if (validIds) recordClipboardResult(strategy, "ok");
+			else recordClipboardResult(strategy, "junk");
+			const score = clipboardHealth.scores[strategy];
+			appendClipboardLog(`strategy=${strategy} score=ok:${score.ok} empty:${score.empty} junk:${score.junk}`);
 			appendClipboardLog(`candidates=${found}`);
 		} catch {
 			return;
@@ -546,8 +624,10 @@ function registerFloatingDropIpc() {
 	});
 	ipcMain.handle("floating-drop:set-settings", (event, settings) => {
 		if (!fromMain(event)) throw new Error("Invalid floating drop settings sender");
+		const scale = settings?.scale === undefined ? getFloatingDropSettings().scale : settings.scale;
 		if (typeof settings?.enabled !== "boolean" || typeof settings.autoStart !== "boolean" ||
-			!Number.isFinite(settings.opacity) || settings.opacity < 0.25 || settings.opacity > 1) {
+			!Number.isFinite(settings.opacity) || settings.opacity < 0.25 || settings.opacity > 1 ||
+			typeof scale !== "number" || !Number.isFinite(scale) || scale < 0.8 || scale > 1.6) {
 			throw new Error("Invalid floating drop settings");
 		}
 		const config = {
@@ -557,12 +637,27 @@ function registerFloatingDropIpc() {
 				enabled: settings.enabled,
 				autoStart: settings.autoStart,
 				opacity: settings.opacity,
+				scale,
 			},
 		};
 		if (!saveConfiguration(config)) throw new Error("Could not save floating drop settings");
 		appState.config = config;
 		updateFloatingDropWindow();
 		return getFloatingDropSettings();
+	});
+	const resetFloatingDropScale = () => {
+		const config = {
+			...appState.config,
+			floatingDrop: { ...appState.config.floatingDrop, scale: 1 },
+		};
+		if (!saveConfiguration(config)) return false;
+		appState.config = config;
+		updateFloatingDropWindow();
+		return true;
+	};
+	ipcMain.on("floating-drop:reset-scale", (event) => {
+		if (!fromMain(event)) return;
+		resetFloatingDropScale();
 	});
 	ipcMain.on("floating-drop:ready", (event) => {
 		if (!fromMain(event)) return;
@@ -574,8 +669,17 @@ function registerFloatingDropIpc() {
 		appState.floatingDropWindowReady = true;
 		updateFloatingDropWindow();
 	});
+	let recentGripStarts = [];
 	ipcMain.on("floating-drop:drag-start", (event) => {
 		if (!fromOverlay(event)) return;
+		const now = Date.now();
+		recentGripStarts = recentGripStarts.filter((startedAt) => now - startedAt < 500);
+		recentGripStarts.push(now);
+		if (recentGripStarts.length >= 3) {
+			recentGripStarts = [];
+			resetFloatingDropScale();
+			return;
+		}
 		const win = appState.floatingDropWindow;
 		const [wx, wy] = win.getPosition();
 		const cursor = screen.getCursorScreenPoint();

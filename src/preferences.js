@@ -981,6 +981,9 @@ function initPreferences() {
 	if (maxDownloadsInput) {
 		if (localStorage.getItem("maxActiveDownloads")) {
 			maxDownloadsInput.value = localStorage.getItem("maxActiveDownloads");
+		} else {
+			localStorage.setItem("maxActiveDownloads", "5");
+			maxDownloadsInput.value = "5";
 		}
 		const updateMax = () => {
 			const num = Number(maxDownloadsInput.value);
@@ -996,6 +999,9 @@ function initPreferences() {
 	if (concurrentFragmentsInput) {
 		if (localStorage.getItem("concurrentFragments")) {
 			concurrentFragmentsInput.value = localStorage.getItem("concurrentFragments");
+		} else {
+			localStorage.setItem("concurrentFragments", "4");
+			concurrentFragmentsInput.value = "4";
 		}
 		const updateFragments = () => {
 			const num = Number(concurrentFragmentsInput.value);
@@ -1638,18 +1644,25 @@ async function initFloatingDropPreferences() {
 	const autoStart = getId("floatingDropAutoStart");
 	const opacity = getId("floatingDropOpacity");
 	const opacityValue = getId("floatingDropOpacityValue");
-	if (!enabled || !autoStart || !opacity || !opacityValue) return;
+	const scale = getId("floatingDropScale");
+	const scaleValue = getId("floatingDropScaleValue");
+	if (!enabled || !autoStart || !opacity || !opacityValue || !scale || !scaleValue) return;
 
 	const updateOpacityValue = () => {
 		opacityValue.textContent = `${Math.round(Number(opacity.value) * 100)}%`;
+	};
+	const updateScaleValue = () => {
+		scaleValue.textContent = Math.round(Number(scale.value) * 100) + "%";
 	};
 	const showSettings = (settings) => {
 		enabled.checked = settings.enabled;
 		autoStart.checked = settings.autoStart;
 		opacity.value = String(settings.opacity);
+		scale.value = String(settings.scale);
 		updateOpacityValue();
+		updateScaleValue();
 		enabled.disabled = false;
-		autoStart.disabled = opacity.disabled = !settings.enabled;
+		autoStart.disabled = opacity.disabled = scale.disabled = !settings.enabled;
 	};
 	const reportError = (error) => {
 		console.error("Could not update floating drop preferences:", error);
@@ -1666,8 +1679,9 @@ async function initFloatingDropPreferences() {
 	}
 
 	const save = async () => {
-		const settings = { enabled: enabled.checked, autoStart: autoStart.checked, opacity: Number(opacity.value) };
-		enabled.disabled = autoStart.disabled = opacity.disabled = true;
+		// floatingDropScale is persisted as settings.scale.
+		const settings = { enabled: enabled.checked, autoStart: autoStart.checked, opacity: Number(opacity.value), scale: Number(scale.value) };
+		enabled.disabled = autoStart.disabled = opacity.disabled = scale.disabled = true;
 		try {
 			current = await window.electronAPI.setFloatingDropSettings(settings);
 		} catch (error) {
@@ -1677,7 +1691,8 @@ async function initFloatingDropPreferences() {
 		}
 	};
 	opacity.addEventListener("input", updateOpacityValue);
-	for (const control of [enabled, autoStart, opacity]) {
+	scale.addEventListener("input", updateScaleValue);
+	for (const control of [enabled, autoStart, opacity, scale]) {
 		control.addEventListener("change", save);
 	}
 }
