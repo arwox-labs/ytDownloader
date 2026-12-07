@@ -22,12 +22,12 @@ const retryDelay = 500;
 
 if (isWindows) {
 	try {
-		execFileSync("taskkill", ["/F", "/T", "/IM", portableExe]);
+		execFileSync("taskkill", ["/F", "/T", "/IM", portableExe], { stdio: "ignore" });
 	} catch {
 		// The portable application may already be closed.
 	}
 	try {
-		execFileSync("taskkill", ["/F", "/T", "/IM", "YTDownloader.exe"]);
+		execFileSync("taskkill", ["/F", "/T", "/IM", "YTDownloader.exe"], { stdio: "ignore" });
 	} catch {
 		// The application may already be closed.
 	}
