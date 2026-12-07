@@ -338,6 +338,7 @@ async function loadTranslations() {
  * @returns {string} The translated string or the key itself.
  */
 function i18n(phrase) {
+	if (!appState.loadedLanguage || typeof appState.loadedLanguage !== "object") return phrase;
 	return appState.loadedLanguage[phrase] || phrase;
 }
 
@@ -445,6 +446,9 @@ if (!gotTheLock) {
 app.whenReady().then(async () => {
 	if (process.argv.includes("--log-file")) writeMainLog("log-file flag received");
 	console.log("Log file:", LOG_FILE_PATH);
+	if (!globalShortcut.isRegistered("CommandOrControl+Q")) {
+		globalShortcut.register("CommandOrControl+Q", () => app.quit());
+	}
 	await initialize();
 
 	app.on("activate", () => {
@@ -514,6 +518,7 @@ function createWindow() {
 			backgroundThrottling: false,
 		},
 	});
+	Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: "File", submenu: [{ label: "Exit", accelerator: "CmdOrCtrl+Q", click: () => app.quit() }] }]));
 	if (process.argv.includes("--devtools")) {
 		appState.mainWindow.webContents.openDevTools();
 	}
@@ -1047,20 +1052,21 @@ function createSecondaryWindow(file) {
  * Creates the system tray icon
  */
 function createTray() {
-	if (appState.tray) return;
+	try {
+		if (appState.tray) return;
 
-	let iconPath;
-	if (process.platform === "win32") {
-		iconPath = path.join(__dirname, "resources/icon.ico");
-	} else if (process.platform === "darwin") {
-		iconPath = path.join(__dirname, "resources/icons/16x16.png");
-	} else {
-		iconPath = path.join(__dirname, "resources/icons/256x256.png");
-	}
+		let iconPath;
+		if (process.platform === "win32") {
+			iconPath = path.join(__dirname, "resources/icon.ico");
+		} else if (process.platform === "darwin") {
+			iconPath = path.join(__dirname, "resources/icons/16x16.png");
+		} else {
+			iconPath = path.join(__dirname, "resources/icons/256x256.png");
+		}
 
-	appState.tray = new Tray(iconPath);
+		appState.tray = new Tray(iconPath);
 
-	const contextMenu = Menu.buildFromTemplate([
+		const contextMenu = Menu.buildFromTemplate([
 		{
 			label: i18n("openApp"),
 			click: () => {
@@ -1108,19 +1114,23 @@ function createTray() {
 				app.quit();
 			},
 		},
-	]);
+		]);
 
-	appState.tray.setToolTip("ytDownloader");
-	appState.tray.setContextMenu(contextMenu);
-	appState.tray.on("click", () => {
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			if (appState.mainWindow.isMinimized()) appState.mainWindow.restore();
-			appState.mainWindow.show();
-			appState.mainWindow.focus();
-		}
+		appState.tray.setToolTip("ytDownloader");
+		appState.tray.setContextMenu(contextMenu);
+		appState.tray.on("click", () => {
+			if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
+				if (appState.mainWindow.isMinimized()) appState.mainWindow.restore();
+				appState.mainWindow.show();
+				appState.mainWindow.focus();
+			}
 
-		if (app.dock) app.dock.show();
-	});
+			if (app.dock) app.dock.show();
+		});
+	} catch (error) {
+		writeMainLog("tray-create error: " + error.message);
+		appState.tray = null;
+	}
 }
 
 function registerIpcHandlers() {
