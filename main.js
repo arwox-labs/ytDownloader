@@ -13,7 +13,7 @@ const {
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const fs = require("fs").promises;
-const { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } = require("fs");
+const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } = require("fs");
 const path = require("path");
 const DownloadHistory = require("./src/history");
 const { platform, homedir } = require("os");
@@ -70,7 +70,48 @@ const FLOATING_DROP_SIZE = { width: 108, height: 64 };
 const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
 
 const mainLogs = [];
-const origMainConsole = { log: console.log, warn: console.warn, error: console.error };
+const origMainConsole = { log: console.log, info: console.info, warn: console.warn, error: console.error, debug: console.debug };
+
+function sanitizeEventValue(value) {
+	return String(value ?? "")
+		.replace(/https?:\/\/\S+/g, "[url]")
+		.replace(/[A-Za-z]:\\[^\s"]+/g, "[path]")
+		.replace(/(?:[\w.-]+\/)+[\w.-]+/g, "[path]")
+		.slice(0, 512);
+}
+
+function appendEventLog({ component, level = "info", code = "", op = "", attempt = 0, durationMs = 0, message = "" }) {
+	try {
+		const mode = appState.config.logMode === "debug" ? "debug" : "simple";
+		const entry = {
+			ts: new Date().toISOString(),
+			level: sanitizeEventValue(level),
+			component: sanitizeEventValue(component),
+			code: sanitizeEventValue(code),
+			...(mode === "debug" || level !== "info" ? { op: sanitizeEventValue(op), attempt: Number(attempt) || 0, durationMs: Number(durationMs) || 0 } : {}),
+			message: sanitizeEventValue(message),
+			mode,
+			version: app.getVersion(),
+			platform: process.platform,
+		};
+		const line = JSON.stringify(entry) + "\n";
+		const logDir = path.join(app.getPath("userData"), "logs");
+		const currentPath = path.join(logDir, "events-1.jsonl");
+		mkdirSync(logDir, { recursive: true });
+		if (existsSync(currentPath)) {
+			const stats = statSync(currentPath);
+			const lineCount = readFileSync(currentPath, "utf8").split("\n").filter(Boolean).length;
+			if (stats.size + Buffer.byteLength(line) > 256 * 1024 || lineCount + 1 > 1000) {
+				const previousPath = path.join(logDir, "events-2.jsonl");
+				if (existsSync(previousPath)) unlinkSync(previousPath);
+				renameSync(currentPath, previousPath);
+			}
+		}
+		appendFileSync(currentPath, line);
+	} catch (_) {
+		// Event logging must not interrupt the app.
+	}
+}
 
 function formatMainLogArg(arg) {
 	if (arg instanceof Error) {
@@ -89,12 +130,13 @@ function formatMainLogArg(arg) {
 	}
 	return String(arg);
 }
-["log", "warn", "error"].forEach((level) => {
+["log", "info", "warn", "error", "debug"].forEach((level) => {
 	console[level] = (...args) => {
 		origMainConsole[level](...args);
 		try {
 			const message = args.map(formatMainLogArg).join(" ").replace(/https?:\/\/\S+/g, "[url]");
 			writeMainLog(level + ": " + message);
+			appendEventLog({ component: "main", level: level === "log" ? "info" : level, message });
 			const entry = {
 			time: new Date().toLocaleTimeString(),
 			level,
@@ -166,6 +208,7 @@ function appendClipboardLog(text) {
 	} catch {
 		// Clipboard logging must not interrupt the app.
 	}
+	appendEventLog({ component: "clipboard", message: text });
 }
 
 async function readClipboardByStrategy() {
@@ -622,6 +665,18 @@ function registerFloatingDropIpc() {
 		if (!fromMain(event)) throw new Error("Invalid floating drop settings sender");
 		return getFloatingDropSettings();
 	});
+	ipcMain.handle("log-mode:get", (event) => {
+		if (!fromMain(event)) throw new Error("Invalid log mode sender");
+		return appState.config.logMode === "debug" ? "debug" : "simple";
+	});
+	ipcMain.handle("log-mode:set", (event, mode) => {
+		if (!fromMain(event)) throw new Error("Invalid log mode sender");
+		if (mode !== "simple" && mode !== "debug") throw new Error("Invalid log mode");
+		const config = { ...appState.config, logMode: mode };
+		if (!saveConfiguration(config)) throw new Error("Could not save log mode");
+		appState.config = config;
+		return mode;
+	});
 	ipcMain.handle("floating-drop:set-settings", (event, settings) => {
 		if (!fromMain(event)) throw new Error("Invalid floating drop settings sender");
 		const scale = settings?.scale === undefined ? getFloatingDropSettings().scale : settings.scale;
@@ -908,6 +963,10 @@ function configureAutoUpdaterChannel(channel = "stable") {
 function registerIpcHandlers() {
 	registerFloatingDropIpc();
 	ipcMain.handle("get-main-logs", () => mainLogs);
+	ipcMain.on("append-event-log", (_event, payload) => {
+		if (!payload || typeof payload !== "object") return;
+		appendEventLog({ component: "ytdlp", level: "error", code: payload.code, message: payload.message });
+	});
 	ipcMain.on("autoUpdate", (_event, status) => {
 		appState.autoUpdateEnabled = status;
 

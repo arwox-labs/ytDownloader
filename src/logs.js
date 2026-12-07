@@ -287,6 +287,20 @@ if (typeof window !== "undefined") {
 	}
 
 	document.addEventListener("DOMContentLoaded", () => {
+		const logModeSelect = document.getElementById("logModeSelect");
+		if (logModeSelect && window.electronAPI?.invoke) {
+			window.electronAPI.invoke("log-mode:get")
+				.then((mode) => { logModeSelect.value = mode === "debug" ? "debug" : "simple"; })
+				.catch((error) => console.error("Could not load log mode", error));
+			logModeSelect.addEventListener("change", async () => {
+				try {
+					await window.electronAPI.invoke("log-mode:set", logModeSelect.value);
+				} catch (error) {
+					console.error("Could not save log mode", error);
+				}
+			});
+		}
+
 		document.getElementById("reportIssueBtn")?.addEventListener("click", async () => {
 			const diag = getSystemDiagnostics();
 			const fullReport = buildIssueMarkdown(diag, logBuffer);

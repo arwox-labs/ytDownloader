@@ -1501,11 +1501,17 @@ const playlistDownloader = {
 	},
 
 	async appendDownloadLog(code, stderrTail) {
+		const message = stderrTail.slice(0, 2000);
+		try {
+			ipcRenderer.send("append-event-log", { code, message });
+		} catch (error) {
+			console.error("Failed to send yt-dlp event:", error);
+		}
 		try {
 			const cookiesPath = await ipcRenderer.invoke("get-cookies-path");
 			const dir = path.dirname(cookiesPath);
 			const logPath = path.join(dir, "ytdlp.log");
-			const line = `${new Date().toISOString()} code=${code}\n${stderrTail.slice(-2000)}\n---\n`;
+			const line = `${new Date().toISOString()} code=${code}\n${message}\n---\n`;
 			await window.electronAPI.fs.promises.writeFile(logPath, line, { flag: "a" });
 		} catch (error) {
 			console.error("Failed to append yt-dlp log:", error);
