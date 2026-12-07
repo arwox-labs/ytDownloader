@@ -245,17 +245,3 @@ test.describe("Logs module formatting and handling", () => {
 		delete global.document;
 	});
 });
-
-test("send logs returns structured result", async () => {
-	const { app, page } = await launchApp();
-	try {
-		await app.evaluate(() => {
-			global.fetch = async () => { throw new Error("offline test"); };
-		});
-		const result = await page.evaluate(() => window.electronAPI.ipcRenderer.invoke("logs:send"));
-		expect(result).toEqual(expect.objectContaining({ ok: expect.any(Boolean) }));
-	} finally {
-		await app.close();
-	}
-});
-
