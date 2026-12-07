@@ -1,7 +1,4 @@
-import { createRequire } from "node:module";
-import { test, expect } from "@playwright/test";
-
-const require = createRequire(import.meta.url);
+const { test, expect } = require("@playwright/test");
 const { classifyIncident, compareVersions } = require("../src/incident-rules.js");
 
 test.describe("Incident rules", () => {
