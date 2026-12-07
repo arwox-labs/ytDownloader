@@ -141,42 +141,14 @@ if (isTestEnv) {
 const USER_DATA_PATH = app.getPath("userData");
 let LOG_FILE_PATH = path.join(USER_DATA_PATH, "main.log");
 let logPathFallbackAttempted = false;
-
-function writeMainLog(line) {
-	try {
-		appendFileSync(LOG_FILE_PATH, new Date().toISOString() + " " + line + "\n");
-	} catch (_) {
-		if (logPathFallbackAttempted) return;
-		logPathFallbackAttempted = true;
-		LOG_FILE_PATH = path.join(path.dirname(process.execPath), "main.log");
-		try {
-			appendFileSync(LOG_FILE_PATH, new Date().toISOString() + " " + line + "\n");
-		} catch (_) {
-			// Startup logging must not interrupt the app.
-		}
-	}
-}
-writeMainLog("boot pid=" + process.pid + " argv=" + process.argv.slice(1).join(" ") + " version=" + app.getVersion() + " userData=" + USER_DATA_PATH);
-const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "config.json");
-const FLOATING_DROP_SIZE = { width: 108, height: 64 };
-const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
-
-const mainLogs = [];
-const origMainConsole = { log: console.log, info: console.info, warn: console.warn, error: console.error, debug: console.debug };
-
-function sanitizeEventValue(value) {
-	return String(value ?? "")
-		.replace(/https?:\/\/\S+/g, "[url]")
-		.replace(/[A-Za-z]:\\[^\s"]+/g, "[path]")
-		.replace(/(?:[\w.-]+\/)+[\w.-]+/g, "[path]")
-		.slice(0, 512);
-}
+const BOOT_TIME = Date.now();
 
 function appendEventLog({ component, level = "info", code = "", op = "", attempt = 0, durationMs = 0, message = "" }) {
 	try {
 		const mode = appState.config.logMode === "debug" ? "debug" : "simple";
 		const entry = {
 			ts: new Date().toISOString(),
+			pid: process.pid,
 			level: sanitizeEventValue(level),
 			component: sanitizeEventValue(component),
 			code: sanitizeEventValue(code),
@@ -203,6 +175,52 @@ function appendEventLog({ component, level = "info", code = "", op = "", attempt
 	} catch (_) {
 		// Event logging must not interrupt the app.
 	}
+}
+
+function writeMainLog(line) {
+	try {
+		appendFileSync(LOG_FILE_PATH, new Date().toISOString() + " " + line + "\n");
+	} catch (_) {
+		if (logPathFallbackAttempted) return;
+		logPathFallbackAttempted = true;
+		LOG_FILE_PATH = path.join(path.dirname(process.execPath), "main.log");
+		try {
+			appendFileSync(LOG_FILE_PATH, new Date().toISOString() + " " + line + "\n");
+		} catch (_) {
+			// Startup logging must not interrupt the app.
+		}
+	}
+}
+process.on("uncaughtException", (error) => {
+	try {
+		writeMainLog("fatal uncaught: " + (error && error.stack || error));
+		appendEventLog({ component: "crash", level: "error", op: "uncaught", message: String(error && error.message || error) });
+	} catch (_) {
+		// Crash logging must not interrupt the app.
+	}
+});
+process.on("unhandledRejection", (reason) => {
+	try {
+		writeMainLog("fatal rejection: " + (reason && reason.stack || reason));
+		appendEventLog({ component: "crash", level: "error", op: "rejection", message: String(reason && reason.message || reason) });
+	} catch (_) {
+		// Crash logging must not interrupt the app.
+	}
+});
+writeMainLog("boot pid=" + process.pid + " argv=" + process.argv.slice(1).join(" ") + " version=" + app.getVersion() + " userData=" + USER_DATA_PATH);
+const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "config.json");
+const FLOATING_DROP_SIZE = { width: 108, height: 64 };
+const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
+
+const mainLogs = [];
+const origMainConsole = { log: console.log, info: console.info, warn: console.warn, error: console.error, debug: console.debug };
+
+function sanitizeEventValue(value) {
+	return String(value ?? "")
+		.replace(/https?:\/\/\S+/g, "[url]")
+		.replace(/[A-Za-z]:\\[^\s"]+/g, "[path]")
+		.replace(/(?:[\w.-]+\/)+[\w.-]+/g, "[path]")
+		.slice(0, 512);
 }
 
 function formatMainLogArg(arg) {
@@ -444,6 +462,7 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
+	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
 	if (process.argv.includes("--log-file")) writeMainLog("log-file flag received");
 	console.log("Log file:", LOG_FILE_PATH);
 	if (!globalShortcut.isRegistered("CommandOrControl+Q")) {
@@ -459,10 +478,20 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", () => {
+	writeMainLog("lifecycle: before-quit t=" + (Date.now() - BOOT_TIME));
 	appState.isQuitting = true;
 	clearInterval(clipboardWatcherTimer);
 	globalShortcut.unregisterAll();
 	saveConfiguration();
+});
+
+app.on("child-process-gone", (_event, details) => {
+	try {
+		writeMainLog("child-gone: type=" + details.type + " reason=" + details.reason + " exit=" + details.exitCode);
+		appendEventLog({ component: "crash", level: "error", op: "child-gone", message: details.type + ":" + details.reason });
+	} catch (_) {
+		// Child process logging must not interrupt the app.
+	}
 });
 
 app.on("will-quit", () => {
@@ -486,6 +515,7 @@ async function initialize() {
 	registerIpcHandlers();
 
 	createWindow();
+	writeMainLog("lifecycle: createWindow t=" + (Date.now() - BOOT_TIME));
 	startClipboardWatcher();
 	screen.on("display-removed", repositionFloatingDrop);
 	screen.on("display-metrics-changed", repositionFloatingDrop);
@@ -523,6 +553,7 @@ function createWindow() {
 		appState.mainWindow.webContents.openDevTools();
 	}
 
+	appState.mainWindow.webContents.on("console-message", (_event, level, message) => writeMainLog("renderer[" + level + "]: " + message));
 	appState.mainWindow.loadFile("html/index.html");
 
 	appState.mainWindow.once("ready-to-show", () => {
@@ -1127,8 +1158,10 @@ function createTray() {
 
 			if (app.dock) app.dock.show();
 		});
+		writeMainLog("lifecycle: tray t=" + (Date.now() - BOOT_TIME));
 	} catch (error) {
 		writeMainLog("tray-create error: " + error.message);
+		writeMainLog("lifecycle: tray t=" + (Date.now() - BOOT_TIME));
 		appState.tray = null;
 	}
 }
