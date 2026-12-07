@@ -2260,8 +2260,6 @@ class YtDownloaderApp {
 		}
 		this._ensureJobCommand(job);
 		this.state.currentDownloads++;
-		const isNewJob = !existingId;
-		if (isNewJob) this.state.sessionAdded++;
 		this._sendBasketQueue();
 		const randomId =
 			existingId || "item_" + Math.random().toString(36).substring(2, 12);
@@ -5601,6 +5599,7 @@ class YtDownloaderApp {
 			const textarea = $("batchUrlsInput");
 			if (textarea) textarea.value = [textarea.value.trimEnd(), url].filter(Boolean).join("\n");
 			ipcRenderer.send("floating-drop:count", batchQueue.size);
+			this.state.sessionAdded += 1;
 			this._sendBasketQueue();
 			ipcRenderer.send("floating-drop:result", "added");
 			if (autoStart) void this._drainBatchQueue(true);
