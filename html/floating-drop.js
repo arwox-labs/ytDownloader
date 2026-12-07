@@ -134,9 +134,13 @@ target.addEventListener("pointerup", (event) => {
 		clickTimer = setTimeout(() => { clickCount = 0; }, 400);
 	}
 });
-target.addEventListener("pointercancel", () => {
+window.addEventListener("pointercancel", () => {
 	basket.dragEnd();
 	dragging = false;
+});
+window.addEventListener("blur", () => basket.dragEnd());
+document.addEventListener("visibilitychange", () => {
+	if (document.hidden) basket.dragEnd();
 });
 target.addEventListener("contextmenu", (event) => {
 	event.preventDefault();

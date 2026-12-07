@@ -141,6 +141,7 @@ const appState = {
 let clipboardWatcherTimer;
 let dragOffset;
 let dragTimer;
+let dragStartedAt;
 let lastClipboardText = "";
 let readingClipboard = false;
 let clipboardPendingSince = 0;
@@ -187,6 +188,10 @@ app.on("before-quit", () => {
 	clearInterval(clipboardWatcherTimer);
 	globalShortcut.unregisterAll();
 	saveConfiguration();
+});
+
+app.on("will-quit", () => {
+	if (dragTimer) { clearInterval(dragTimer); dragTimer = null; }
 });
 
 app.on("window-all-closed", () => {
@@ -416,6 +421,7 @@ function updateFloatingDropWindow() {
 	overlay.on("closed", () => {
 		appState.floatingDropWindow = null;
 		appState.floatingDropWindowReady = false;
+		if (dragTimer) { clearInterval(dragTimer); dragTimer = null; }
 	});
 	overlay.loadFile("html/floating-drop.html").catch((error) => {
 		if (overlay.isDestroyed()) return;
@@ -456,7 +462,7 @@ async function resumeClipboardWatcher() {
 			appendClipboardLog(`text_changed tokens=${text.split(/\s+/).filter(Boolean).length} matches=${matches.length}`);
 			for (const match of matches.slice(0, 20)) {
 				try {
-					const candidate = match.replace(/#.*$/, "").replace(/[.,);]}+$/, "");
+					const candidate = match.replace(/#.*$/, "").replace(/[.,;:!?)\]}]+$/, "");
 					const url = new URL(candidate);
 					const host = url.hostname.toLowerCase();
 					let videoId = null;
@@ -471,6 +477,8 @@ async function resumeClipboardWatcher() {
 						}
 					}
 
+					if (!videoId) appendClipboardLog("reject host=" + host);
+
 					if (videoId) {
 						appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
 						found++;
@@ -478,7 +486,7 @@ async function resumeClipboardWatcher() {
 						appendClipboardLog(`readMs=${readMs} host=${host}`);
 					}
 				} catch {
-					continue;
+					appendClipboardLog("reject noturl");
 				}
 			}
 			appendClipboardLog(`candidates=${found}`);
@@ -538,9 +546,11 @@ function registerFloatingDropIpc() {
 		const cursor = screen.getCursorScreenPoint();
 		dragOffset = { x: wx - cursor.x, y: wy - cursor.y };
 		if (dragTimer) clearInterval(dragTimer);
+		dragStartedAt = Date.now();
 		dragTimer = setInterval(() => {
+			if (!win || win.isDestroyed() || Date.now() - dragStartedAt > 10000) { clearInterval(dragTimer); dragTimer = null; return; }
 			const p = screen.getCursorScreenPoint();
-			win.setPosition(p.x + dragOffset.x, p.y + dragOffset.y);
+			try { win.setPosition(p.x + dragOffset.x, p.y + dragOffset.y); } catch (_) { clearInterval(dragTimer); dragTimer = null; }
 		}, 16);
 	});
 	ipcMain.on("floating-drop:drag-end", (event) => {
