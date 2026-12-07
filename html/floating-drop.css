@@ -3,6 +3,7 @@
 	font: 12px system-ui;
 	--accent: #22d3ee;
 	--basket-opacity: 0.85;
+	--fd-scale: 1;
 }
 
 body {
@@ -63,7 +64,7 @@ html, body {
 	height: 11px;
 	border-radius: 3px;
 	background: rgba(38, 49, 61, .7);
-	font-size: 9px;
+	font-size: calc(12px * var(--fd-scale));
 	line-height: 1;
 }
 
@@ -80,7 +81,7 @@ html, body {
 }
 
 .basket__number {
-	font-size: 17px;
+	font-size: calc(17px * var(--fd-scale));
 	font-weight: 700;
 	line-height: 1;
 	letter-spacing: .01em;
@@ -98,14 +99,14 @@ html, body {
 }
 
 .basket__speed {
-	font-size: 10px;
+	font-size: calc(10px * var(--fd-scale));
 	line-height: 1;
 	color: #9fb3c8;
 	min-height: 10px;
 }
 
 .basket__track {
-	height: 4px;
+	height: calc(6px * var(--fd-scale));
 	border-radius: 2px;
 	background: #26313d;
 	overflow: hidden;

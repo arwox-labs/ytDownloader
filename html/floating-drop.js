@@ -59,7 +59,10 @@ function renderQueue() {
 	const toText = (value) =>
 		Number.isInteger(value) && value >= 0 ? String(value) : "—";
 	const known = queue !== null && typeof queue === "object";
-	fdWaiting.querySelector("b").textContent = known ? toText(queue.waiting) : "—";
+	const waiting = known
+		? toText(typeof queue.total === "number" ? queue.total : queue.waiting)
+		: "—";
+	fdWaiting.querySelector("b").textContent = waiting;
 	fdActive.querySelector("b").textContent = known ? toText(queue.active) : "—";
 	fdDone.querySelector("b").textContent = known ? toText(queue.done) : "—";
 }

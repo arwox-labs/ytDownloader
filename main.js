@@ -608,6 +608,7 @@ function registerFloatingDropIpc() {
 			queue && typeof queue === "object"
 				? {
 						waiting: toCount(queue.waiting),
+						total: toCount(queue.total ?? queue.waiting),
 						active: toCount(queue.active),
 						done: toCount(queue.done),
 					}

@@ -199,6 +199,7 @@ class YtDownloaderApp {
 			downloadDir: "",
 			maxActiveDownloads: 5,
 			currentDownloads: 0,
+			sessionAdded: 0,
 			isFetchingInfo: false,
 			isUpdatingYtDlp: false,
 			// Video metadata
@@ -2259,6 +2260,8 @@ class YtDownloaderApp {
 		}
 		this._ensureJobCommand(job);
 		this.state.currentDownloads++;
+		const isNewJob = !existingId;
+		if (isNewJob) this.state.sessionAdded++;
 		this._sendBasketQueue();
 		const randomId =
 			existingId || "item_" + Math.random().toString(36).substring(2, 12);
@@ -5771,8 +5774,10 @@ class YtDownloaderApp {
 	 * Sends queue counters (waiting, active, done) to the floating basket.
 	 */
 	_sendBasketQueue() {
+		const waiting = this.state.batchQueue.size + this.state.downloadQueue.length;
 		ipcRenderer.send("floating-drop:queue", {
-			waiting: this.state.downloadQueue.length,
+			waiting,
+			total: this.state.sessionAdded,
 			active: this.state.currentDownloads,
 			done: this.state.downloadedItems.size,
 		});

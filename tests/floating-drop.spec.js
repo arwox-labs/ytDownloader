@@ -178,6 +178,23 @@ test("clipboard link is added to the basket automatically", async () => {
 	}
 });
 
+test("widget waiting counter grows after clipboard add", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		await app.evaluate(({ clipboard }) => clipboard.clear());
+		const overlay = await openFloatingDrop(app, page, true);
+		await page.evaluate(() => { window.__mockStayInProgress = true; });
+		const waiting = overlay.locator("#fdWaiting b");
+
+		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipCnt00001"));
+
+		await expect(waiting).not.toHaveText("0", { timeout: 8000 });
+		await expect(waiting).not.toHaveText("—");
+	} finally {
+		await app.close();
+	}
+});
+
 test("copied link twice adds one download", async () => {
 	const { app, page } = await launchApp({ downloadPath: tmpdir() });
 	try {
