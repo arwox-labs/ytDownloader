@@ -227,6 +227,15 @@ function createWindow() {
 			backgroundThrottling: false,
 		},
 	});
+	appState.mainWindow.webContents.on("did-fail-load", (_e, code, desc, url) => {
+		console.error("did-fail-load:", code, desc, url);
+		try {
+			dialog.showErrorBox("ytDownloader", "The window failed to load: " + code + " " + desc);
+		} catch (error) {
+			console.error("showErrorBox failed:", error);
+		}
+	});
+	appState.mainWindow.webContents.on("did-finish-load", () => console.log("main window loaded"));
 	if (process.argv.includes("--devtools")) {
 		appState.mainWindow.webContents.openDevTools();
 	}
