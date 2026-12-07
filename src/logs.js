@@ -287,6 +287,51 @@ if (typeof window !== "undefined") {
 	}
 
 	document.addEventListener("DOMContentLoaded", () => {
+		const logModeSelect = document.getElementById("logModeSelect");
+		if (logModeSelect && window.electronAPI?.invoke) {
+			window.electronAPI.invoke("log-mode:get")
+				.then((mode) => { logModeSelect.value = mode === "debug" ? "debug" : "simple"; })
+				.catch((error) => console.error("Could not load log mode", error));
+			logModeSelect.addEventListener("change", async () => {
+				try {
+					await window.electronAPI.invoke("log-mode:set", logModeSelect.value);
+				} catch (error) {
+					console.error("Could not save log mode", error);
+				}
+			});
+		}
+
+		const sendLogsBtn = document.getElementById("sendLogsBtn");
+		const setIncidentRed = (red) => {
+			if (!sendLogsBtn) return;
+			if (red) {
+				sendLogsBtn.style.color = "#e5484d";
+				sendLogsBtn.title = window.i18n?.__ ? window.i18n.__("sendLogsHint") : "There are errors in the log. Send them to the developer.";
+			} else {
+				sendLogsBtn.style.color = "";
+				sendLogsBtn.title = "";
+			}
+		};
+		if (sendLogsBtn && window.electronAPI?.ipcRenderer) {
+			const ipc = window.electronAPI.ipcRenderer;
+			ipc.invoke("incident:get").then((state) => setIncidentRed(state?.red === true)).catch(() => {});
+			ipc.on("incident:state", (_event, state) => setIncidentRed(state?.red === true));
+			sendLogsBtn.addEventListener("click", async () => {
+				try {
+					const result = await ipc.invoke("logs:send");
+					if (result?.ok) {
+						await ipc.invoke("incident:clear");
+						setIncidentRed(false);
+						showToast(window.i18n?.__ ? window.i18n.__("logsCopied") : "Logs sent successfully.");
+					} else {
+						showToast(result?.error || "Could not send logs.");
+					}
+				} catch (error) {
+					showToast(error?.message || String(error));
+				}
+			});
+		}
+
 		document.getElementById("reportIssueBtn")?.addEventListener("click", async () => {
 			const diag = getSystemDiagnostics();
 			const fullReport = buildIssueMarkdown(diag, logBuffer);

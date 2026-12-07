@@ -13,10 +13,104 @@ const {
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const fs = require("fs").promises;
-const { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } = require("fs");
+const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
 const { platform, homedir } = require("os");
+
+const LOG_ARCHIVE_MAX_BYTES = 1024 * 1024;
+
+function crc32(buffer) {
+	if (!crc32.table) {
+		crc32.table = Array.from({ length: 256 }, (_, value) => {
+			let crc = value;
+			for (let bit = 0; bit < 8; bit++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1);
+			return crc >>> 0;
+		});
+	}
+	let crc = 0xffffffff;
+	for (const byte of buffer) crc = crc32.table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+	return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makeStoredZip(files) {
+	const local = [];
+	const central = [];
+	let offset = 0;
+	for (const file of files) {
+		const name = Buffer.from(file.name, "utf8");
+		const data = file.data;
+		const crc = crc32(data);
+		const header = Buffer.alloc(30);
+		header.writeUInt32LE(0x04034b50, 0);
+		header.writeUInt16LE(20, 4);
+		header.writeUInt16LE(0x0800, 6);
+		header.writeUInt16LE(0, 8);
+		header.writeUInt32LE(crc, 14);
+		header.writeUInt32LE(data.length, 18);
+		header.writeUInt32LE(data.length, 22);
+		header.writeUInt16LE(name.length, 26);
+		local.push(header, name, data);
+		const entry = Buffer.alloc(46);
+		entry.writeUInt32LE(0x02014b50, 0);
+		entry.writeUInt16LE(20, 4);
+		entry.writeUInt16LE(20, 6);
+		entry.writeUInt16LE(0x0800, 8);
+		entry.writeUInt16LE(0, 10);
+		entry.writeUInt32LE(crc, 16);
+		entry.writeUInt32LE(data.length, 20);
+		entry.writeUInt32LE(data.length, 24);
+		entry.writeUInt16LE(name.length, 28);
+		entry.writeUInt32LE(offset, 42);
+		central.push(entry, name);
+		offset += header.length + name.length + data.length;
+	}
+	const centralSize = central.reduce((sum, item) => sum + item.length, 0);
+	const end = Buffer.alloc(22);
+	end.writeUInt32LE(0x06054b50, 0);
+	end.writeUInt16LE(files.length, 8);
+	end.writeUInt16LE(files.length, 10);
+	end.writeUInt32LE(centralSize, 12);
+	end.writeUInt32LE(offset, 16);
+	return Buffer.concat([...local, ...central, end]);
+}
+
+async function buildLogArchive() {
+	const logDir = path.join(app.getPath("userData"), "logs");
+	let files = [];
+	try {
+		files = (await fs.readdir(logDir)).filter((name) => /^events-.*\.jsonl$/.test(name)).sort().reverse();
+	} catch (_) {}
+	let remaining = 512 * 1024;
+	const chunks = [];
+	for (const name of files) {
+		if (remaining <= 0) break;
+		try {
+			const content = await fs.readFile(path.join(logDir, name));
+			const tail = content.subarray(Math.max(0, content.length - remaining));
+			chunks.unshift(tail);
+			remaining -= tail.length;
+		} catch (_) {}
+	}
+	const events = Buffer.concat(chunks).toString("utf8");
+	const eventLines = events.split(/\r?\n/).filter(Boolean);
+	const reportId = crypto.randomUUID();
+	const manifest = {
+		appVersion: app.getVersion(),
+		platform: process.platform,
+		mode: appState.config.logMode === "debug" ? "debug" : "simple",
+		generatedAt: new Date().toISOString(),
+		reportId,
+		events: eventLines.length,
+	};
+	const archive = makeStoredZip([
+		{ name: "manifest.json", data: Buffer.from(JSON.stringify(manifest, null, 2)) },
+		{ name: "events.jsonl", data: Buffer.from(events) },
+	]);
+	archive.reportId = reportId;
+	return archive;
+}
 
 let buildInfo = null;
 try {
@@ -70,7 +164,48 @@ const FLOATING_DROP_SIZE = { width: 108, height: 64 };
 const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
 
 const mainLogs = [];
-const origMainConsole = { log: console.log, warn: console.warn, error: console.error };
+const origMainConsole = { log: console.log, info: console.info, warn: console.warn, error: console.error, debug: console.debug };
+
+function sanitizeEventValue(value) {
+	return String(value ?? "")
+		.replace(/https?:\/\/\S+/g, "[url]")
+		.replace(/[A-Za-z]:\\[^\s"]+/g, "[path]")
+		.replace(/(?:[\w.-]+\/)+[\w.-]+/g, "[path]")
+		.slice(0, 512);
+}
+
+function appendEventLog({ component, level = "info", code = "", op = "", attempt = 0, durationMs = 0, message = "" }) {
+	try {
+		const mode = appState.config.logMode === "debug" ? "debug" : "simple";
+		const entry = {
+			ts: new Date().toISOString(),
+			level: sanitizeEventValue(level),
+			component: sanitizeEventValue(component),
+			code: sanitizeEventValue(code),
+			...(mode === "debug" || level !== "info" ? { op: sanitizeEventValue(op), attempt: Number(attempt) || 0, durationMs: Number(durationMs) || 0 } : {}),
+			message: sanitizeEventValue(message),
+			mode,
+			version: app.getVersion(),
+			platform: process.platform,
+		};
+		const line = JSON.stringify(entry) + "\n";
+		const logDir = path.join(app.getPath("userData"), "logs");
+		const currentPath = path.join(logDir, "events-1.jsonl");
+		mkdirSync(logDir, { recursive: true });
+		if (existsSync(currentPath)) {
+			const stats = statSync(currentPath);
+			const lineCount = readFileSync(currentPath, "utf8").split("\n").filter(Boolean).length;
+			if (stats.size + Buffer.byteLength(line) > 256 * 1024 || lineCount + 1 > 1000) {
+				const previousPath = path.join(logDir, "events-2.jsonl");
+				if (existsSync(previousPath)) unlinkSync(previousPath);
+				renameSync(currentPath, previousPath);
+			}
+		}
+		appendFileSync(currentPath, line);
+	} catch (_) {
+		// Event logging must not interrupt the app.
+	}
+}
 
 function formatMainLogArg(arg) {
 	if (arg instanceof Error) {
@@ -89,12 +224,13 @@ function formatMainLogArg(arg) {
 	}
 	return String(arg);
 }
-["log", "warn", "error"].forEach((level) => {
+["log", "info", "warn", "error", "debug"].forEach((level) => {
 	console[level] = (...args) => {
 		origMainConsole[level](...args);
 		try {
 			const message = args.map(formatMainLogArg).join(" ").replace(/https?:\/\/\S+/g, "[url]");
 			writeMainLog(level + ": " + message);
+			appendEventLog({ component: "main", level: level === "log" ? "info" : level, message });
 			const entry = {
 			time: new Date().toLocaleTimeString(),
 			level,
@@ -112,6 +248,7 @@ function formatMainLogArg(arg) {
 });
 
 const appState = {
+	incidents: { count: 0, red: false, keys: new Map() },
 	/** @type {BrowserWindow | null} */
 	mainWindow: null,
 	/** @type {BrowserWindow | null} */
@@ -138,6 +275,20 @@ const appState = {
 	/** @type {string | null} Currently registered global hotkey accelerator */
 	registeredHotkeyAccelerator: null,
 };
+
+function recordIncident({ component, op = "", code = "" }) {
+	if (appState.isQuitting || code === "cancelled" || code === -3) return;
+	const key = `${component}:${op}:${String(code)}`;
+	const now = Date.now();
+	const recordedAt = appState.incidents.keys.get(key);
+	if (recordedAt !== undefined && now - recordedAt < 60000) return;
+	appState.incidents.keys.set(key, now);
+	appState.incidents.count += 1;
+	appState.incidents.red = true;
+	appendEventLog({ component, level: "error", code, op, message: "incident" });
+	const win = appState.mainWindow;
+	if (win && !win.isDestroyed()) win.webContents.send("incident:state", { count: appState.incidents.count, red: appState.incidents.red });
+}
 
 let clipboardWatcherTimer;
 let dragOffset;
@@ -166,6 +317,7 @@ function appendClipboardLog(text) {
 	} catch {
 		// Clipboard logging must not interrupt the app.
 	}
+	appendEventLog({ component: "clipboard", message: text });
 }
 
 async function readClipboardByStrategy() {
@@ -345,7 +497,8 @@ function createWindow() {
 	appState.mainWindow.webContents.on("did-start-loading", suspendFloatingDrop);
 	appState.mainWindow.webContents.on("did-fail-load", (_e, code, desc, url, isMainFrame) => {
 		if (code === -3 /* ERR_ABORTED */ || code === 0) return;
-		if (isMainFrame === false) return;
+		if (!isMainFrame) return;
+		recordIncident({ component: "window", code });
 		console.error("did-fail-load:", code, desc, url);
 		try {
 			dialog.showErrorBox("ytDownloader", "Window failed to load: " + code + " " + desc);
@@ -356,6 +509,7 @@ function createWindow() {
 	appState.mainWindow.webContents.on("did-finish-load", () => console.log("main window loaded"));
 	appState.mainWindow.webContents.on("render-process-gone", (_e, details) => {
 		suspendFloatingDrop();
+		recordIncident({ component: "renderer", code: details?.reason || "" });
 		console.error("render-process-gone:", details.reason);
 	});
 	appState.mainWindow.webContents.on("preload-error", (_e, p, err) => console.error("preload-error:", p, err?.message));
@@ -621,6 +775,18 @@ function registerFloatingDropIpc() {
 	ipcMain.handle("floating-drop:get-settings", (event) => {
 		if (!fromMain(event)) throw new Error("Invalid floating drop settings sender");
 		return getFloatingDropSettings();
+	});
+	ipcMain.handle("log-mode:get", (event) => {
+		if (!fromMain(event)) throw new Error("Invalid log mode sender");
+		return appState.config.logMode === "debug" ? "debug" : "simple";
+	});
+	ipcMain.handle("log-mode:set", (event, mode) => {
+		if (!fromMain(event)) throw new Error("Invalid log mode sender");
+		if (mode !== "simple" && mode !== "debug") throw new Error("Invalid log mode");
+		const config = { ...appState.config, logMode: mode };
+		if (!saveConfiguration(config)) throw new Error("Could not save log mode");
+		appState.config = config;
+		return mode;
 	});
 	ipcMain.handle("floating-drop:set-settings", (event, settings) => {
 		if (!fromMain(event)) throw new Error("Invalid floating drop settings sender");
@@ -907,7 +1073,51 @@ function configureAutoUpdaterChannel(channel = "stable") {
 
 function registerIpcHandlers() {
 	registerFloatingDropIpc();
+	const fromMain = (event) => appState.mainWindow && !appState.mainWindow.isDestroyed() &&
+		event.sender === appState.mainWindow.webContents && event.senderFrame === appState.mainWindow.webContents.mainFrame;
+	ipcMain.handle("logs:send", async (event) => {
+		try {
+			if (!fromMain(event)) return { ok: false, error: "invalid sender" };
+			const archive = await buildLogArchive();
+			const id = archive.reportId;
+			if (archive.length > LOG_ARCHIVE_MAX_BYTES) return { ok: false, error: "archive too large" };
+			const url = appState.config.logUploadUrl || "https://logs.b244.ru/upload";
+			for (let attempt = 1; attempt <= 3; attempt++) {
+				let response;
+				try {
+					response = await fetch(url, {
+						method: "POST",
+						headers: { "Content-Type": "application/zip", "X-Report-Id": id },
+						body: archive,
+						signal: AbortSignal.timeout(20000),
+					});
+					appendEventLog({ component: "logs", level: "info", op: "upload", code: response.status, attempt });
+					if (response.ok) return { ok: true, id };
+					if (response.status < 500 && response.status !== 429) return { ok: false, error: "upload rejected" };
+				} catch (_) {
+					appendEventLog({ component: "logs", level: "info", op: "upload", code: "network", attempt });
+				}
+				if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+			}
+			return { ok: false, error: "upload failed" };
+		} catch (_) {
+			return { ok: false, error: "could not build archive" };
+		}
+	});
+	ipcMain.handle("incident:get", () => ({ count: appState.incidents.count, red: appState.incidents.red }));
+	ipcMain.on("incident:clear", (event) => {
+		if (!fromMain(event)) return;
+		appState.incidents.red = false;
+	});
+	ipcMain.on("ytdlp:error", (event, payload) => {
+		if (!fromMain(event)) return;
+		recordIncident({ component: "ytdlp", code: payload?.code, op: payload?.op });
+	});
 	ipcMain.handle("get-main-logs", () => mainLogs);
+	ipcMain.on("append-event-log", (_event, payload) => {
+		if (!payload || typeof payload !== "object") return;
+		appendEventLog({ component: "ytdlp", level: "error", code: payload.code, message: payload.message });
+	});
 	ipcMain.on("autoUpdate", (_event, status) => {
 		appState.autoUpdateEnabled = status;
 
