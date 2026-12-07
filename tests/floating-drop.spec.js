@@ -1,4 +1,6 @@
 const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const path = require("node:path");
 const { tmpdir } = require("node:os");
 const { launchApp, clearExecutedCommands } = require("./helpers/electronApp");
 
@@ -190,6 +192,46 @@ test("widget waiting counter grows after clipboard add", async () => {
 
 		await expect(waiting).not.toHaveText("0", { timeout: 8000 });
 		await expect(waiting).not.toHaveText("—");
+	} finally {
+		await app.close();
+	}
+});
+
+test("widget applies scale from settings", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		await openFloatingDrop(app, page, false);
+		const scale = await app.evaluate(async ({ BrowserWindow }) => {
+			const window = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL().includes("floating-drop"));
+			return window.webContents.executeJavaScript("document.documentElement.style.getPropertyValue('--fd-scale')");
+		});
+		const numericScale = Number.parseFloat(scale);
+		expect(numericScale).toBeGreaterThanOrEqual(0.8);
+		expect(numericScale).toBeLessThanOrEqual(1.6);
+		expect(scale).toBe("1");
+	} finally {
+		await app.close();
+	}
+});
+
+test("clipboard strategy writes health score", async () => {
+	const { app, page } = await launchApp({ downloadPath: tmpdir() });
+	try {
+		await app.evaluate(({ clipboard }) => clipboard.clear());
+		await openFloatingDrop(app, page, true);
+		await app.evaluate(({ clipboard }) => clipboard.writeText("https://youtu.be/clipStrat001"));
+		const userData = await app.evaluate(({ app }) => app.getPath("userData"));
+		const logPath = path.join(userData, "clipboard.log");
+		const deadline = Date.now() + 8000;
+		let log = "";
+		while (Date.now() < deadline) {
+			log = fs.readFileSync(logPath, "utf8");
+			if (log.includes("strategy=")) break;
+			await page.waitForTimeout(250);
+		}
+		log = fs.readFileSync(logPath, "utf8");
+		const logTail = log.slice(-300);
+		expect(logTail, logTail).toContain("strategy=");
 	} finally {
 		await app.close();
 	}
