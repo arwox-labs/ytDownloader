@@ -86,7 +86,7 @@ Desktop audio and video downloader GUI powered by Electron, yt-dlp, and FFmpeg.
 - Доказательство: строка `RUNNER role=… model=… rc=0` и вывод команды проверки.
 - Без прогона тестов результат владельцу не возвращается.
 - Логи `main.log`, `clipboard.log` и `ytdlp.log` хранятся в `app.getPath("userData")`; путь печатается в консоль строкой `Log file:`.
-- Слияние выполняется только через PR squash; защита `main` возвращается к 1 ревью.
+- Слияние выполняется только через PR squash; второго ревьюера в проекте нет, поэтому требование approve снято (0 ревью), линейная история и обязательные PR остаются.
 - Задача не сдаётся, если проверка не запускалась, диф больше задачи или затронуты чужие файлы.
 
 Контракт работы агентов: [docs/agents/AGENT-CONTRACT.md](docs/agents/AGENT-CONTRACT.md).
