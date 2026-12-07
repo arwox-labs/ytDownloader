@@ -145,6 +145,9 @@ let dragStartedAt;
 let lastClipboardText = "";
 let readingClipboard = false;
 let clipboardPendingSince = 0;
+let lastClipboardBusyLogAt = 0;
+let lastClipboardEmptyLogAt = 0;
+let lastClipboardSameLogAt = 0;
 
 function appendClipboardLog(text) {
 	try {
@@ -439,22 +442,49 @@ function pauseClipboardWatcher() {
 		clearInterval(clipboardWatcherTimer);
 		clipboardWatcherTimer = null;
 	}
+	appendClipboardLog("watcher-paused");
 }
 
 async function resumeClipboardWatcher() {
-	if (clipboardWatcherTimer || appState.config.floatingDrop?.clipboard === false ||
-		!appState.mainWindow || appState.mainWindow.isDestroyed()) return;
+	if (clipboardWatcherTimer) {
+		appendClipboardLog("watcher-skip: running");
+		return;
+	}
+	if (!appState.mainWindow || appState.mainWindow.isDestroyed()) {
+		appendClipboardLog("watcher-skip: no-main-window");
+		return;
+	}
 	try { lastClipboardText = (await clipboard.readText()).trim(); } catch { lastClipboardText = ""; }
 
 	clipboardWatcherTimer = setInterval(async () => {
-		if (!appState.mainWindow || appState.mainWindow.isDestroyed() || readingClipboard) return;
+		if (!appState.mainWindow || appState.mainWindow.isDestroyed()) return;
+		if (readingClipboard) {
+			if (Date.now() - lastClipboardBusyLogAt >= 30000) {
+				lastClipboardBusyLogAt = Date.now();
+				appendClipboardLog("watcher-busy");
+			}
+			return;
+		}
 		readingClipboard = true;
 
 		try {
 			const readStarted = Date.now();
 			const text = (await clipboard.readText()).trim();
 			const readMs = Date.now() - readStarted;
-			if (!text || text === lastClipboardText) return;
+			if (!text) {
+				if (Date.now() - lastClipboardEmptyLogAt >= 60000) {
+					lastClipboardEmptyLogAt = Date.now();
+					appendClipboardLog("watch-tick empty");
+				}
+				return;
+			}
+			if (text === lastClipboardText) {
+				if (Date.now() - lastClipboardSameLogAt >= 60000) {
+					lastClipboardSameLogAt = Date.now();
+					appendClipboardLog("watch-tick same len=" + text.length);
+				}
+				return;
+			}
 
 			lastClipboardText = text;
 			let found = 0;
@@ -496,6 +526,7 @@ async function resumeClipboardWatcher() {
 			readingClipboard = false;
 		}
 	}, 500);
+	appendClipboardLog("watcher-start interval=500 enabled=" + (appState.config.floatingDrop?.enabled !== false));
 }
 
 function registerFloatingDropIpc() {
