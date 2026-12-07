@@ -121,6 +121,7 @@ const appState = {
 	floatingDropReady: false,
 	floatingDropWindowReady: false,
 	floatingDropCount: 0,
+	sessionAdded: 0,
 	floatingDropQueue: null,
 	floatingDropProgress: null,
 	/** @type {Tray | null} */
@@ -361,6 +362,7 @@ function syncFloatingDropWindow() {
 	const { opacity } = getFloatingDropSettings();
 	win.webContents.send("floating-drop:state", {
 		count,
+		total: appState.sessionAdded,
 		opacity,
 		progress: appState.floatingDropProgress,
 		queue: appState.floatingDropQueue,
@@ -511,6 +513,8 @@ async function resumeClipboardWatcher() {
 
 					if (videoId) {
 						appState.mainWindow?.webContents.send("floating-drop:add", `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, true);
+						appState.sessionAdded += 1;
+						syncFloatingDropWindow();
 						found++;
 						clipboardPendingSince = Date.now();
 						appendClipboardLog(`readMs=${readMs} host=${host}`);
@@ -649,6 +653,8 @@ function registerFloatingDropIpc() {
 			return;
 		}
 		appState.mainWindow.webContents.send("floating-drop:add", raw, getFloatingDropSettings().autoStart);
+		appState.sessionAdded += 1;
+		syncFloatingDropWindow();
 	});
 	ipcMain.on("floating-drop:open", (event) => {
 		if (!fromOverlay(event) || !appState.floatingDropReady) return;

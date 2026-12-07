@@ -5601,6 +5601,7 @@ class YtDownloaderApp {
 			const textarea = $("batchUrlsInput");
 			if (textarea) textarea.value = [textarea.value.trimEnd(), url].filter(Boolean).join("\n");
 			ipcRenderer.send("floating-drop:count", batchQueue.size);
+			this.state.sessionAdded += 1;
 			this._sendBasketQueue();
 			ipcRenderer.send("floating-drop:result", "added");
 			if (autoStart) void this._drainBatchQueue(true);

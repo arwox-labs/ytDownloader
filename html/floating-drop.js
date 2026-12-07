@@ -94,6 +94,10 @@ function updateProgress(nextProgress, isProgressEvent = false) {
 basket.onState((state) => {
 	count = state.count;
 	queue = state.queue ?? null;
+	if (typeof state.total === "number") {
+		queue = { ...(queue || { waiting: 0, active: 0, done: 0 }), total: state.total };
+		renderQueue();
+	}
 	document.documentElement.style.setProperty("--basket-opacity", String(state.opacity));
 	updateProgress(state.progress);
 	renderQueue();
