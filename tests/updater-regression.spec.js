@@ -37,3 +37,13 @@ test("progress bar is wired", () => {
 	expect(html).toContain("update-gradient");
 	expect(html).toContain("update-progress");
 });
+
+test("desktop copy is adopted on first run", () => {
+	const main = read("main.js");
+
+	expect(main).toContain("install-path.txt");
+	expect(main).toContain("adoptDesktopCopy");
+	expect(main).toContain("adopt: ok target=");
+	expect(main).toContain('path.join(app.getPath("desktop")');
+	expect(main).toMatch(/app\.whenReady\(\)\.then\(async \(\) => \{[\s\S]{0,200}adoptDesktopCopy\(\)/);
+});

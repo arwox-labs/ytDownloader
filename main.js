@@ -12,7 +12,7 @@ const {
 	screen,
 } = require("electron");
 const fs = require("fs").promises;
-const { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } = require("fs");
+const { appendFileSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } = require("fs");
 const { once } = require("node:events");
 const { finished } = require("node:stream/promises");
 const path = require("path");
@@ -24,6 +24,39 @@ const { spawn, execFileSync } = require("node:child_process");
 const https = require("node:https");
 
 const LOG_ARCHIVE_MAX_BYTES = 1024 * 1024;
+const installPathFile = path.join(app.getPath("userData"), "install-path.txt");
+
+function adoptDesktopCopy() {
+	try {
+		if (!app.isPackaged) {
+			writeMainLog("adopt: skip not-packaged");
+			return false;
+		}
+		if (existsSync(installPathFile)) {
+			writeMainLog("adopt: skip install-path-known");
+			return false;
+		}
+		const target = path.join(app.getPath("desktop"), path.basename(process.execPath));
+		if (target === process.execPath) {
+			writeMainLog("adopt: skip same-path target=" + target);
+			return false;
+		}
+		if (!existsSync(target)) {
+			writeMainLog("adopt: skip target-missing target=" + target);
+			return false;
+		}
+		copyFileSync(process.execPath, target);
+		writeFileSync(installPathFile, target);
+		const child = spawn(target, [], { detached: true, stdio: "ignore" });
+		child.unref();
+		writeMainLog("adopt: ok target=" + target);
+		app.quit();
+		return true;
+	} catch (error) {
+		writeMainLog("adopt: error " + (error?.message || String(error)));
+		return false;
+	}
+}
 
 function crc32(buffer) {
 	if (!crc32.table) {
@@ -661,6 +694,7 @@ if (!gotTheLock) {
 
 app.whenReady().then(async () => {
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
+	if (adoptDesktopCopy()) return;
 	try {
 		const executableDirectory = path.dirname(process.execPath);
 		for (const name of await fs.readdir(executableDirectory)) {
