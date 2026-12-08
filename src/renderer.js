@@ -264,6 +264,8 @@ class YtDownloaderApp {
 	 * and attaching event listeners.
 	 */
 	async initialize() {
+		this.state.currentDownloads = 0;
+		this.state.sessionAdded = 0;
 		await this._initializeTranslations();
 
 		this._setupDirectories();
@@ -321,6 +323,7 @@ class YtDownloaderApp {
 			});
 
 			this._addEventListeners();
+			this._setupHistoryClearedListener();
 			this._syncPresetDefaultsFromPreferences();
 			this._updateAutoModeUI();
 			this._updateEmptyStateUI();
@@ -332,6 +335,36 @@ class YtDownloaderApp {
 			$(CONSTANTS.DOM_IDS.INCORRECT_MSG).textContent = error.message;
 			const pasteBtn = $(CONSTANTS.DOM_IDS.PASTE_URL_BTN);
 			if (pasteBtn) pasteBtn.style.display = "none";
+		}
+	}
+
+	_setupHistoryClearedListener() {
+		if (window.electronAPI?.ipcRenderer?.on) {
+			window.electronAPI.ipcRenderer.on("history:cleared", () => {
+				this.state.batchQueue.clear();
+				this.state.downloadQueue = [];
+				this.state.activeJobs.clear();
+				this.state.pausedJobs.clear();
+				this.state.downloadedItems.clear();
+				this.state.downloadedKeys.clear();
+				this.state.basketPendingKeys.clear();
+				this.state.basketPercents.clear();
+				this.state.currentDownloads = 0;
+				this.state.sessionAdded = 0;
+				this.state.basketBaseDone = 0;
+				this.state.basketSent = 0;
+
+				const downloadList = $(CONSTANTS.DOM_IDS.DOWNLOAD_LIST);
+				if (downloadList) downloadList.replaceChildren();
+				const batchInput = $("batchUrlsInput");
+				if (batchInput) batchInput.value = "";
+				const emptyCard = document.getElementById("emptyStateHome");
+				if (emptyCard) emptyCard.style.display = "flex";
+				this._updateClearAllButton();
+				ipcRenderer.send("floating-drop:count", 0);
+				this._sendBasketProgress(true);
+				this._sendBasketQueue();
+			});
 		}
 	}
 

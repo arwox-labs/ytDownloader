@@ -322,7 +322,7 @@ if (typeof window !== "undefined") {
 					if (result?.ok) {
 						await ipc.invoke("incident:clear");
 						setIncidentRed(false);
-						showToast(window.i18n?.__ ? window.i18n.__("logsCopied") : "Logs sent successfully.");
+						showToast(`Logs sent, id: ${result.id}`);
 					} else {
 						showToast(result?.error || "Could not send logs.");
 					}

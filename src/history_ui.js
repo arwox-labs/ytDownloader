@@ -2,7 +2,7 @@
  * Download History UI Renderer for Single Page Application
  */
 
-import { showPopup } from "./utils.js";
+import { cleanupStaleArtifacts, showPopup } from "./utils.js";
 
 const { ipcRenderer, clipboard } = window.electronAPI || {};
 
@@ -106,6 +106,7 @@ export function renderHistory(historyItems) {
 		const itemDiv = document.createElement("div");
 		itemDiv.className = "history-item";
 		itemDiv.dataset.id = item.id;
+		if (item.filePath) itemDiv.dataset.filePath = item.filePath;
 
 		const thumbnail = document.createElement(item.thumbnail ? "img" : "div");
 		thumbnail.className = "history-item-thumbnail";
@@ -298,6 +299,15 @@ document.addEventListener("DOMContentLoaded", () => {
 				t("clearAllHistory", "Clear All History"),
 			);
 			if (confirmed) {
+				const historyContainer = document.getElementById("historyListContainer");
+				const filePaths = historyContainer
+					? Array.from(historyContainer.querySelectorAll(".history-item"))
+						.map((entry) => entry.dataset.filePath)
+						.filter(Boolean)
+					: [];
+				for (const filePath of filePaths) {
+					await cleanupStaleArtifacts(filePath).catch(() => 0);
+				}
 				ipcRenderer
 					.invoke("clear-all-history")
 					.then(() => {

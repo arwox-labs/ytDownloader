@@ -12,6 +12,56 @@ export function getId(id) {
 }
 
 /**
+ * Lists temporary artifacts associated with a download's final path.
+ * @param {string} finalPath
+ * @returns {string[]}
+ */
+export function staleArtifactPaths(finalPath) {
+	try {
+		const fs = window.electronAPI?.fs;
+		if (!fs?.readdirSync || typeof finalPath !== "string") return [];
+		const separator = Math.max(finalPath.lastIndexOf("/"), finalPath.lastIndexOf("\\"));
+		const dir = separator < 0 ? "." : finalPath.slice(0, separator) || finalPath.slice(0, 1);
+		const filename = finalPath.slice(separator + 1);
+		const stem = filename.replace(/\.[^.]*$/, "");
+		const escapedStem = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		const artifacts = new Set([`${filename}.part`, `${filename}.webp`]);
+		const renditionPattern = new RegExp(`^${escapedStem}\\.[A-Za-z]\\d+\\.(mp4|m4a|webm)(\\.part)?$`);
+		return fs.readdirSync(dir).filter((entry) => {
+			const name = typeof entry === "string" ? entry : entry?.name;
+			return typeof name === "string" && (artifacts.has(name) || renditionPattern.test(name));
+		}).map((entry) => {
+			const name = typeof entry === "string" ? entry : entry.name;
+			return `${dir === "." ? "" : dir === "/" || dir === "\\" ? dir : `${dir}${finalPath[separator]}`}${name}`;
+		});
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Deletes temporary artifacts associated with a download's final path.
+ * @param {string} finalPath
+ * @returns {Promise<number>}
+ */
+export async function cleanupStaleArtifacts(finalPath) {
+	try {
+		const fs = window.electronAPI?.fs;
+		const paths = staleArtifactPaths(finalPath);
+		let deleted = 0;
+		for (const path of paths) {
+			if (typeof fs?.unlinkSync === "function") fs.unlinkSync(path);
+			else if (typeof fs?.promises?.unlink === "function") await fs.promises.unlink(path);
+			else return 0;
+			deleted += 1;
+		}
+		return deleted;
+	} catch {
+		return 0;
+	}
+}
+
+/**
  * Escapes unsafe HTML characters in a string
  * @param {string} str
  * @returns {string}
