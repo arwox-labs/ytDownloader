@@ -96,8 +96,21 @@ async function buildLogArchive() {
 		} catch (_) {}
 	}
 	const events = Buffer.concat(chunks).toString("utf8");
+	const archiveFiles = [
+		{ name: "main.log", filePath: path.join(app.getPath("userData"), "main.log"), limit: 512 * 1024 },
+		{ name: "clipboard.log", filePath: path.join(app.getPath("userData"), "clipboard.log"), limit: 256 * 1024 },
+		{ name: "ytdlp.log", filePath: path.join(app.getPath("downloads"), "ytdlp.log"), limit: 256 * 1024 },
+	];
+	const journalEntries = [];
+	for (const file of archiveFiles) {
+		try {
+			const content = await fs.readFile(file.filePath);
+			journalEntries.push({ name: file.name, data: content.subarray(Math.max(0, content.length - file.limit)) });
+		} catch (_) {}
+	}
 	const eventLines = events.split(/\r?\n/).filter(Boolean);
 	const reportId = crypto.randomUUID();
+	const names = ["manifest.json", "events.jsonl", ...journalEntries.map((entry) => entry.name)];
 	const manifest = {
 		appVersion: app.getVersion(),
 		platform: process.platform,
@@ -105,10 +118,12 @@ async function buildLogArchive() {
 		generatedAt: new Date().toISOString(),
 		reportId,
 		events: eventLines.length,
+		files: names,
 	};
 	const archive = makeStoredZip([
 		{ name: "manifest.json", data: Buffer.from(JSON.stringify(manifest, null, 2)) },
 		{ name: "events.jsonl", data: Buffer.from(events) },
+		...journalEntries,
 	]);
 	archive.reportId = reportId;
 	return archive;
@@ -346,6 +361,18 @@ async function initializeFfmpeg() {
  const ytdlpPath = process.env.YTDOWNLOADER_YTDLP_PATH || process.env.YTDLP_PATH || "";
  const ytdlpOk = Boolean(ytdlpPath && existsSync(ytdlpPath));
  writeMainLog("preflight: ffmpeg=" + (resolvedFfmpegExe ? "ok" : "missing") + " ffprobe=" + (resolvedFfprobeExe ? "ok" : "missing") + " ytdlp=" + (ytdlpOk ? "ok" : "missing") + " platform=" + process.platform + " arch=" + process.arch + " version=" + app.getVersion());
+	const binaries = {
+		ffmpegPath: resolvedFfmpegDir,
+		ffmpegExe: resolvedFfmpegExe,
+		ffprobeExe: resolvedFfprobeExe,
+		ffmpegVersion: resolvedFfmpegVersion,
+	};
+	await Promise.resolve();
+	const win = appState.mainWindow;
+	if (win && !win.isDestroyed()) {
+		win.webContents.executeJavaScript("if (window.AppBinaries) Object.assign(window.AppBinaries, " + JSON.stringify(binaries) + ")").catch(() => {});
+		win.webContents.send("binaries:ready", binaries);
+	}
 }
 const ffmpegInitialization = initializeFfmpeg();
 const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "config.json");
