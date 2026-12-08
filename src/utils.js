@@ -214,6 +214,9 @@ export function ensureFfmpegLibsLoadable(ffmpegPath) {
  * @returns {string}
  */
 export function getFfmpegPath() {
+	const binaries = window.electronAPI?.binaries;
+	if (binaries?.ffmpegExe && window.AppBinaries) Object.assign(window.AppBinaries, binaries);
+	if (window.AppBinaries?.ffmpegExe) return window.AppBinaries.ffmpegExe;
 	const isTestMode = Boolean(window.electronAPI && window.electronAPI.isTest);
 	if (isTestMode && (window.__mockYtDlp || window.__mockSpawn || window.__mockFfmpeg)) return "ffmpeg";
 
@@ -243,6 +246,9 @@ export function ffmpegMissingMessage() {
  * @returns {string}
  */
 export function getFfprobePath() {
+	const binaries = window.electronAPI?.binaries;
+	if (binaries?.ffmpegExe && window.AppBinaries) Object.assign(window.AppBinaries, binaries);
+	if (window.AppBinaries?.ffprobeExe) return window.AppBinaries.ffprobeExe;
 	const isTestMode = Boolean(window.electronAPI && window.electronAPI.isTest);
 	if (isTestMode && (window.__mockYtDlp || window.__mockSpawn || window.__mockFfmpeg)) return "ffprobe";
 

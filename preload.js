@@ -271,6 +271,12 @@ const spawnWrapper = (command, args = [], options = {}) => {
 const envObj = { ...process.env, YTDOWNLOADER_FFMPEG_PATH: process.env.YTDOWNLOADER_FFMPEG_PATH || process.env.YTDOWNLOADER_RESOLVED_FFMPEG_PATH || "" };
 
 contextBridge.exposeInMainWorld("electronAPI", {
+	binaries: {
+		ffmpegPath: process.env.YTDOWNLOADER_RESOLVED_FFMPEG_PATH || "",
+		ffmpegExe: process.env.YTDOWNLOADER_FFMPEG_EXE || "",
+		ffprobeExe: process.env.YTDOWNLOADER_FFPROBE_EXE || "",
+		ffmpegVersion: process.env.YTDOWNLOADER_FFMPEG_VERSION || "",
+	},
 	getFloatingDropSettings: () => ipcRenderer.invoke("floating-drop:get-settings"),
 	setFloatingDropSettings: (settings) => ipcRenderer.invoke("floating-drop:set-settings", settings),
 	ipcRenderer: {

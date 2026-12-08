@@ -170,6 +170,9 @@ if (isTestEnv) {
 
 const USER_DATA_PATH = app.getPath("userData");
 let resolvedFfmpegDir = "";
+let resolvedFfmpegExe = "";
+let resolvedFfprobeExe = "";
+let resolvedFfmpegVersion = "";
 let LOG_FILE_PATH = path.join(USER_DATA_PATH, "main.log");
 let logPathFallbackAttempted = false;
 const BOOT_TIME = Date.now();
@@ -241,40 +244,49 @@ process.on("unhandledRejection", (reason) => {
 writeMainLog("boot pid=" + process.pid + " argv=" + process.argv.slice(1).join(" ") + " version=" + app.getVersion() + " userData=" + USER_DATA_PATH);
 
 function resolveFfmpegDir() {
-	const executable = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
+ const ffmpegName = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
+ const ffprobeName = process.platform === "win32" ? "ffprobe.exe" : "ffprobe";
 	const probes = [];
 	if (process.env.YTDOWNLOADER_FFMPEG_PATH) {
 		const envPath = process.env.YTDOWNLOADER_FFMPEG_PATH;
-		probes.push(envPath.toLowerCase().endsWith("ffmpeg.exe") ? path.dirname(envPath) : envPath);
+  probes.push(envPath.toLowerCase().endsWith("ffmpeg.exe") || envPath.toLowerCase().endsWith("ffmpeg") ? path.dirname(envPath) : envPath);
 	}
 	probes.push(
 		path.join(process.resourcesPath, "ffmpeg", "bin"),
 		path.join(__dirname, "ffmpeg", "bin"),
 		path.join(USER_DATA_PATH, "ffmpeg", "bin"),
 	);
-	for (const dirname of probes) {
-		const exists = existsSync(path.join(dirname, executable));
-		writeMainLog("ffmpeg-probe: " + dirname + " exists=" + exists);
-		if (exists) return dirname;
-	}
+ const candidates = [...new Set(probes)];
 	try {
 		const found = execFileSync(process.platform === "win32" ? "where" : "which", ["ffmpeg"], { encoding: "utf8" }).split(/\r?\n/)[0].trim();
-		const dirname = found ? path.dirname(found) : "";
-		const exists = Boolean(found && existsSync(found));
-		writeMainLog("ffmpeg-probe: " + dirname + " exists=" + exists);
-		if (exists) return dirname;
-	} catch (_) {
-		writeMainLog("ffmpeg-probe: PATH exists=false");
-	}
-	return "";
+  if (found) candidates.push(path.dirname(found));
+ } catch (_) {}
+ for (const dirname of [...new Set(candidates)]) {
+  const ffmpegExe = path.join(dirname, ffmpegName);
+  const ffprobeExe = path.join(dirname, ffprobeName);
+  const hasFfmpeg = existsSync(ffmpegExe);
+  const hasFfprobe = existsSync(ffprobeExe);
+  writeMainLog("ffmpeg-probe: " + dirname + " ffmpeg=" + hasFfmpeg + " ffprobe=" + hasFfprobe);
+  if (!hasFfmpeg || !hasFfprobe) continue;
+  try {
+   const version = execFileSync(ffmpegExe, ["-version"], { encoding: "utf8", timeout: 5000 }).split(/\r?\n/)[0];
+   resolvedFfmpegExe = ffmpegExe;
+   resolvedFfprobeExe = ffprobeExe;
+   resolvedFfmpegVersion = version;
+   return dirname;
+  } catch (error) {
+   writeMainLog("ffmpeg-verify: " + ffmpegExe + " error=" + String(error.message || error));
+  }
+ }
+ return "";
 }
 
 function downloadFfmpegBuild() {
-	if (process.platform !== "win32") return;
+ if (process.platform !== "win32") return Promise.resolve(false);
 	const url = "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip";
 	const targetDir = path.join(USER_DATA_PATH, "ffmpeg", "bin");
 	const archive = path.join(USER_DATA_PATH, "ffmpeg-build.zip");
-	writeMainLog("ffmpeg-download: start");
+ writeMainLog("ffmpeg-download: start path=" + targetDir);
 	const fetch = (address, redirects, callback) => {
 		if (redirects > 10) return callback.apply(null, [new Error("Too many redirects")]);
 		https.get(address, (response) => {
@@ -292,26 +304,46 @@ function downloadFfmpegBuild() {
 			output.on("error", (error) => callback.apply(null, [error]));
 		}).on("error", (error) => callback.apply(null, [error]));
 	};
-	fetch(url, 0, (downloadError) => {
-		if (downloadError) return writeMainLog("ffmpeg-download: error " + String(downloadError.message || downloadError));
-		fs.mkdir(targetDir, { recursive: true }).then(() => {
+ const completion = { done: null };
+ return new Promise((resolve) => {
+  completion.done = resolve;
+  fetch(url, 0, (downloadError) => {
+  if (downloadError) {
+   writeMainLog("ffmpeg-download: error " + String(downloadError.message || downloadError));
+   return completion.done(false);
+  }
+  fs.mkdir(targetDir, { recursive: true }).then(() => {
 			const command = "Expand-Archive -LiteralPath '" + archive.replaceAll("'", "''") + "' -DestinationPath '" + targetDir.replaceAll("'", "''") + "' -Force; $root = Get-ChildItem -LiteralPath '" + targetDir.replaceAll("'", "''") + "' -Directory | Select-Object -First 1; Copy-Item (Join-Path $root.FullName 'bin\\ffmpeg.exe') '" + path.join(targetDir, "ffmpeg.exe") + "' -Force; Copy-Item (Join-Path $root.FullName 'bin\\ffprobe.exe') '" + path.join(targetDir, "ffprobe.exe") + "' -Force; Remove-Item -LiteralPath $root.FullName -Recurse -Force";
 			require("node:child_process").execFile("powershell.exe", ["-NoProfile", "-Command", command], (error) => {
-				if (error) return writeMainLog("ffmpeg-download: error " + String(error.message || error));
-				writeMainLog("ffmpeg-download: ok path=" + targetDir);
+    if (error) {
+     writeMainLog("ffmpeg-download: error " + String(error.message || error));
+     return completion.done(false);
+    }
+    writeMainLog("ffmpeg-download: ok path=" + targetDir);
+    completion.done(true);
 			});
-		}).catch((error) => writeMainLog("ffmpeg-download: error " + String(error.message || error)));
-	});
+  }).catch((error) => {
+   writeMainLog("ffmpeg-download: error " + String(error.message || error));
+   completion.done(false);
+  });
+  });
+ });
 }
 
-resolvedFfmpegDir = resolveFfmpegDir();
-process.env.YTDOWNLOADER_RESOLVED_FFMPEG_PATH = resolvedFfmpegDir;
-if (!resolvedFfmpegDir) {
-	writeMainLog("ffmpeg-missing: all probes failed");
-	app.once("browser-window-created", (_event, window) => {
-		window.webContents.once("did-finish-load", () => downloadFfmpegBuild());
-	});
+async function initializeFfmpeg() {
+ resolvedFfmpegDir = resolveFfmpegDir();
+ if (!resolvedFfmpegDir && process.platform === "win32") {
+  if (await downloadFfmpegBuild()) resolvedFfmpegDir = resolveFfmpegDir();
+ }
+ process.env.YTDOWNLOADER_RESOLVED_FFMPEG_PATH = resolvedFfmpegDir;
+ process.env.YTDOWNLOADER_FFMPEG_EXE = resolvedFfmpegExe;
+ process.env.YTDOWNLOADER_FFPROBE_EXE = resolvedFfprobeExe;
+ process.env.YTDOWNLOADER_FFMPEG_VERSION = resolvedFfmpegVersion;
+ const ytdlpPath = process.env.YTDOWNLOADER_YTDLP_PATH || process.env.YTDLP_PATH || "";
+ const ytdlpOk = Boolean(ytdlpPath && existsSync(ytdlpPath));
+ writeMainLog("preflight: ffmpeg=" + (resolvedFfmpegExe ? "ok" : "missing") + " ffprobe=" + (resolvedFfprobeExe ? "ok" : "missing") + " ytdlp=" + (ytdlpOk ? "ok" : "missing") + " platform=" + process.platform + " arch=" + process.arch + " version=" + app.getVersion());
 }
+const ffmpegInitialization = initializeFfmpeg();
 const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "config.json");
 const FLOATING_DROP_SIZE = { width: 108, height: 64 };
 const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
@@ -581,6 +613,7 @@ if (!gotTheLock) {
 
 app.whenReady().then(async () => {
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
+	await ffmpegInitialization;
 	if (process.argv.includes("--log-file")) writeMainLog("log-file flag received");
 	console.log("Log file:", LOG_FILE_PATH);
 	if (!globalShortcut.isRegistered("CommandOrControl+Q")) {
@@ -723,7 +756,16 @@ function createWindow() {
 			// Error reporting must not interrupt the app.
 		}
 	});
-	appState.mainWindow.webContents.on("did-finish-load", () => console.log("main window loaded"));
+	appState.mainWindow.webContents.on("did-finish-load", () => {
+		console.log("main window loaded");
+		const binaries = {
+			ffmpegPath: resolvedFfmpegDir,
+			ffmpegExe: resolvedFfmpegExe,
+			ffprobeExe: resolvedFfprobeExe,
+			ffmpegVersion: resolvedFfmpegVersion,
+		};
+		appState.mainWindow.webContents.executeJavaScript("if (window.AppBinaries) Object.assign(window.AppBinaries, " + JSON.stringify(binaries) + ")").catch(() => {});
+	});
 	appState.mainWindow.webContents.on("render-process-gone", (_e, details) => {
 		suspendFloatingDrop();
 		recordIncident({ component: "renderer", code: details?.reason || "" });
