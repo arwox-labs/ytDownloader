@@ -1082,6 +1082,14 @@ function initPreferences() {
 		ipcRenderer.send("useTray", true);
 	}
 
+	const autoResume = getId("autoResume");
+	if (autoResume) {
+		autoResume.checked = localStorage.getItem("autoResume") !== "false";
+		autoResume.addEventListener("change", function () {
+			localStorage.setItem("autoResume", this.checked ? "true" : "false");
+		});
+	}
+
 	const defaultAccel = platform() === "darwin" ? "Cmd+Shift+D" : "Ctrl+Shift+D";
 
 	function sendHotkeyConfig() {

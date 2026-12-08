@@ -63,10 +63,16 @@ const DEFAULT_MOCK_METADATA = {
 /**
  * Launches the Electron app headlessly with pre-injected yt-dlp/ffmpeg mocking script so initial config uses the mock.
  */
-async function launchApp(customLocalStorage = {}, customMetadata = DEFAULT_MOCK_METADATA, targetPage = null) {
+async function launchApp(customLocalStorage = {}, customMetadata = DEFAULT_MOCK_METADATA, targetPage = null, userDataSeed = null) {
 	const testUserDataDir = path.join(os.tmpdir(), `ytdownloader-test-userdata-${crypto.randomUUID()}`);
 	if (!fs.existsSync(testUserDataDir)) {
 		fs.mkdirSync(testUserDataDir, { recursive: true });
+	}
+	if (userDataSeed && typeof userDataSeed === "object") {
+		fs.writeFileSync(
+			path.join(testUserDataDir, "queue.json"),
+			JSON.stringify({ v: 1, updatedAt: Date.now(), items: userDataSeed.queueItems || [] }),
+		);
 	}
 
 	const app = await electron.launch({

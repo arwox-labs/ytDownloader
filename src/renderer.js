@@ -315,6 +315,7 @@ class YtDownloaderApp {
 
 			// Synchronously clean up the active session's info JSON on exit
 			window.addEventListener("beforeunload", () => {
+				this._persistQueue(true);
 				if (this.state.videoInfo?.infoJsonPath) {
 					try {
 						if (existsSync(this.state.videoInfo.infoJsonPath)) {
@@ -327,6 +328,8 @@ class YtDownloaderApp {
 			this._addEventListeners();
 			this._setupHistoryClearedListener();
 			this._syncPresetDefaultsFromPreferences();
+			await this._loadSettings("https://youtube.com", false);
+			void this._restoreQueue().catch(() => {});
 			this._updateAutoModeUI();
 			this._updateEmptyStateUI();
 			this.isInitialized = true;
@@ -2330,6 +2333,7 @@ class YtDownloaderApp {
 
 		this.state.activeJobs.set(randomId, job);
 		this.state.pausedJobs.delete(randomId);
+		this._persistQueue();
 
 		const controller = new AbortController();
 		controller.isBatch = !!job.isBatch;
@@ -2656,6 +2660,7 @@ class YtDownloaderApp {
 			this.state.pausedJobs.set(randomId, job);
 			this.state.activeJobs.delete(randomId);
 		}
+		this._persistQueue();
 
 		if (controller) {
 			controller.isPaused = true;
@@ -2714,6 +2719,7 @@ class YtDownloaderApp {
 				statusEl.textContent = i18n.__("queued") || "Queued";
 			}
 			this.state.downloadQueue.push({...job, queueId: randomId});
+			this._persistQueue();
 		}
 	}
 
@@ -2729,6 +2735,7 @@ class YtDownloaderApp {
 		if (queuedIndex !== -1) {
 			const [queuedJob] = this.state.downloadQueue.splice(queuedIndex, 1);
 			this.state.pausedJobs.set(randomId, queuedJob);
+			this._persistQueue();
 			const statusEl = $(`${randomId}_status`);
 			if (statusEl) {
 				statusEl.textContent = i18n.__("paused") || "Paused";
@@ -2815,6 +2822,7 @@ class YtDownloaderApp {
 		this._ensureJobCommand(job);
 		const randomId = "queue_" + Math.random().toString(36).substring(2, 12);
 		this.state.downloadQueue.push({...job, queueId: randomId});
+		this._persistQueue();
 		this._createDownloadUI(randomId, job, true);
 	}
 
@@ -2828,10 +2836,100 @@ class YtDownloaderApp {
 		);
 	}
 
+	_collectQueueSnapshot() {
+		const snapshotByUrl = new Map();
+		for (const entry of this.state.batchQueue.values()) {
+			snapshotByUrl.set(entry.url, {
+				url: entry.url,
+				title: entry.title || entry.url,
+				preset: entry.preset || null,
+			});
+		}
+		const collections = [
+			this.state.activeJobs.values(),
+			this.state.pausedJobs.values(),
+			this.state.downloadQueue,
+		];
+		for (const collection of collections) {
+			for (const entry of collection) {
+				const job = entry?.job || entry;
+				if (typeof job?.url !== "string" || !job.url.trim()) continue;
+				const preset = job.type !== undefined || job.presetQuality !== undefined || job.presetFormat !== undefined
+					? {
+						type: job.type,
+						quality: job.presetQuality,
+						format: job.presetFormat,
+					}
+					: null;
+				snapshotByUrl.set(job.url, {url: job.url, title: job.title, preset});
+			}
+		}
+		return Array.from(snapshotByUrl.values()).slice(0, 300);
+	}
+
+	_persistQueue(immediate = false) {
+		if (this._queueRestored !== true || this._queueWriteBlocked === true) return;
+		clearTimeout(this._queueSaveTimer);
+		if (immediate) {
+			Promise.resolve(
+				window.electronAPI?.ipcRenderer?.invoke("queue:save", this._collectQueueSnapshot()),
+			).catch(() => {});
+			return;
+		}
+		this._queueSaveTimer = setTimeout(() => {
+			Promise.resolve(
+				window.electronAPI?.ipcRenderer?.invoke("queue:save", this._collectQueueSnapshot()),
+			).catch(() => {});
+		}, 500);
+	}
+
+	async _restoreQueue() {
+		if (this._queueRestored) return;
+		const items = await window.electronAPI?.ipcRenderer?.invoke("queue:load");
+		if (items === null) {
+			this._queueWriteBlocked = true;
+			return;
+		}
+		this._queueRestored = true;
+		if (!Array.isArray(items) || items.length === 0) return;
+		if (localStorage.getItem("autoResume") === "false") {
+			this.state.batchQueue = new Map(items.map((item) => [batchUrlKey(item.url), {
+				url: item.url,
+				title: item.title || item.url,
+				preset: item.preset || null,
+			}]));
+			this._renderBatchInput();
+			return;
+		}
+		this._restoreController = new AbortController();
+		this.state.batchQueue = new Map(items.map((item) => [batchUrlKey(item.url), {
+			url: item.url,
+			title: item.title || item.url,
+			preset: item.preset || null,
+		}]));
+		for (const item of items) {
+			if (this._restoreController.signal.aborted) break;
+			if (item?.preset && Object.getPrototypeOf(item.preset) === Object.prototype) {
+				this.state.batchPreset = item.preset;
+			}
+			if (typeof item?.url === "string" && item.url.trim()) {
+				try {
+					const submitted = await this._submitBatchUrl(item.url, this._restoreController.signal);
+					if (submitted === false) break;
+				} catch (_) {
+					break;
+				}
+				this.state.batchQueue.delete(batchUrlKey(item.url));
+				this._renderBatchInput();
+			}
+		}
+	}
+
 	/**
 	 * Checks the queue and starts the next download if a slot is available.
 	 */
 	_processQueue() {
+		this._persistQueue();
 		if (
 			this.state.downloadQueue.length > 0 &&
 			this.state.currentDownloads < this.state.maxActiveDownloads
@@ -5125,6 +5223,7 @@ class YtDownloaderApp {
 		this.state.downloadQueue = this.state.downloadQueue.filter(
 			(job) => job.queueId !== id,
 		);
+		this._persistQueue();
 
 		// If it has been downloaded, remove from the set
 		this.state.downloadedItems.delete(id);
