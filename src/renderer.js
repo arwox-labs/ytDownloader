@@ -2841,7 +2841,7 @@ class YtDownloaderApp {
 		for (const entry of this.state.batchQueue.values()) {
 			snapshotByUrl.set(entry.url, {
 				url: entry.url,
-				title: entry.url,
+				title: entry.title || entry.url,
 				preset: entry.preset || null,
 			});
 		}
@@ -2893,12 +2893,20 @@ class YtDownloaderApp {
 		this._queueRestored = true;
 		if (!Array.isArray(items) || items.length === 0) return;
 		if (localStorage.getItem("autoResume") === "false") {
-			this.state.batchQueue = new Map(items.map((item) => [batchUrlKey(item.url), {url: item.url}]));
+			this.state.batchQueue = new Map(items.map((item) => [batchUrlKey(item.url), {
+				url: item.url,
+				title: item.title || item.url,
+				preset: item.preset || null,
+			}]));
 			this._renderBatchInput();
 			return;
 		}
 		this._restoreController = new AbortController();
-		this.state.batchQueue = new Map(items.map((item) => [batchUrlKey(item.url), {url: item.url}]));
+		this.state.batchQueue = new Map(items.map((item) => [batchUrlKey(item.url), {
+			url: item.url,
+			title: item.title || item.url,
+			preset: item.preset || null,
+		}]));
 		for (const item of items) {
 			if (this._restoreController.signal.aborted) break;
 			if (item?.preset && Object.getPrototypeOf(item.preset) === Object.prototype) {
@@ -2906,7 +2914,8 @@ class YtDownloaderApp {
 			}
 			if (typeof item?.url === "string" && item.url.trim()) {
 				try {
-					await this._submitBatchUrl(item.url, this._restoreController.signal);
+					const submitted = await this._submitBatchUrl(item.url, this._restoreController.signal);
+					if (submitted === false) break;
 				} catch (_) {
 					break;
 				}
@@ -5214,6 +5223,7 @@ class YtDownloaderApp {
 		this.state.downloadQueue = this.state.downloadQueue.filter(
 			(job) => job.queueId !== id,
 		);
+		this._persistQueue();
 
 		// If it has been downloaded, remove from the set
 		this.state.downloadedItems.delete(id);
