@@ -1271,6 +1271,7 @@ function initPreferences() {
 let depsTabInitialized = false;
 let refreshDependenciesLabels = () => {};
 let refreshSystemProxyDisplay = () => {};
+let ffmpegResolutionFallbackTimer = null;
 
 function initDependenciesTab() {
 	const depYtdlpSource = getId("depYtdlpSource");
@@ -1392,6 +1393,10 @@ function initDependenciesTab() {
 		};
 		const bins = window.AppBinaries || {};
 		if (bins.ffmpegExe || bins.ffprobeExe) {
+			if (bins.ffmpegExe && bins.ffprobeExe && ffmpegResolutionFallbackTimer) {
+				clearTimeout(ffmpegResolutionFallbackTimer);
+				ffmpegResolutionFallbackTimer = null;
+			}
 			setFfmpegUI(bins.ffmpegVersion || bundledText(), bins.ffmpegExe || notFoundText(), !bins.ffmpegExe);
 			setFfprobeUI(bundledText(), !bins.ffprobeExe);
 			setFfprobePath(bins.ffprobeExe || notFoundText());
@@ -1718,6 +1723,13 @@ function initDependenciesTab() {
 	setupSegmentedClick("depYtdlpSegmented", depYtdlpSource);
 	setupSegmentedClick("depFfmpegSegmented", depFfmpegSource);
 	setupChannelOptionsClick(depYtdlpChannel);
+	window.electronAPI?.ipcRenderer?.on("binaries:ready", () => {
+		if (typeof checkFfmpegAndFfprobe === "function") checkFfmpegAndFfprobe();
+		if (window.AppBinaries?.ffmpegExe && window.AppBinaries?.ffprobeExe && ffmpegResolutionFallbackTimer) {
+			clearTimeout(ffmpegResolutionFallbackTimer);
+			ffmpegResolutionFallbackTimer = null;
+		}
+	});
 
 	syncSegmentedUI("depYtdlpSegmented", depYtdlpSource);
 	syncSegmentedUI("depFfmpegSegmented", depFfmpegSource);
@@ -1733,6 +1745,20 @@ function initDependenciesTab() {
 	});
 
 	refreshDependenciesLabels();
+	if (!ffmpegResolutionFallbackTimer) {
+		ffmpegResolutionFallbackTimer = setTimeout(() => {
+			ffmpegResolutionFallbackTimer = null;
+			if (window.AppBinaries?.ffmpegExe && window.AppBinaries?.ffprobeExe) return;
+			const ffmpegPath = getId("depFfmpegPath");
+			const ffprobePath = getId("depFfprobePath");
+			const ffmpegVersion = getId("depFfmpegVersion");
+			const ffprobeVersion = getId("depFfprobeVersion");
+			if (ffmpegPath) ffmpegPath.textContent = "Не найдено";
+			if (ffprobePath) ffprobePath.textContent = "Не найдено";
+			if (ffmpegVersion) ffmpegVersion.textContent = "не разрешён";
+			if (ffprobeVersion) ffprobeVersion.textContent = "не разрешён";
+		}, 3000);
+	}
 }
 
 async function initFloatingDropPreferences() {
