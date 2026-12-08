@@ -331,6 +331,7 @@
 	"logs": "日志",
 	"sendLogs": "发送日志",
 	"sendLogsHint": "日志中有错误。请将其发送给开发者。",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "日志级别",
 	"logModeSimple": "简单",
 	"logModeDebug": "调试",

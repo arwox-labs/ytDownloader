@@ -30,7 +30,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" release/YTDownloader_Portable.exe release/latest.json --draft=false --title "$TAG"
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/YTDownloader_Portable.exe release/latest.json --clobber
+          else
+            gh release create "$TAG" release/YTDownloader_Portable.exe release/latest.json --draft=false --title "$TAG"
+          fi
       - name: Prune old releases
         env:
           GH_TOKEN: ${{ github.token }}

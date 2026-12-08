@@ -331,6 +331,7 @@
 	"logs": "Dzienniki",
 	"sendLogs": "Wyślij dzienniki",
 	"sendLogsHint": "Dziennik zawiera błędy. Wyślij je do programisty.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Poziom dziennika",
 	"logModeSimple": "Prosty",
 	"logModeDebug": "Debugowanie",

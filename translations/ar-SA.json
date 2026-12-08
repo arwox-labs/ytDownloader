@@ -331,6 +331,7 @@
 	"logs": "السجلات",
 	"sendLogs": "إرسال السجلات",
 	"sendLogsHint": "توجد أخطاء في السجل. أرسلها إلى المطور.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "مستوى السجل",
 	"logModeSimple": "بسيط",
 	"logModeDebug": "تصحيح الأخطاء",

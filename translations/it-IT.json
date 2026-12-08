@@ -331,6 +331,7 @@
 	"logs": "Registri",
 	"sendLogs": "Invia i registri",
 	"sendLogsHint": "Il registro contiene errori. Inviali allo sviluppatore.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Livello di registro",
 	"logModeSimple": "Semplice",
 	"logModeDebug": "Debug",

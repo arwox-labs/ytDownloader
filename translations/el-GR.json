@@ -331,6 +331,7 @@
 	"logs": "Καταγραφές",
 	"sendLogs": "Αποστολή καταγραφών",
 	"sendLogsHint": "Υπάρχουν σφάλματα στην καταγραφή. Στείλτε τα στον προγραμματιστή.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Επίπεδο καταγραφής",
 	"logModeSimple": "Απλό",
 	"logModeDebug": "Αποσφαλμάτωση",

@@ -331,6 +331,7 @@
 	"logs": "Lokit",
 	"sendLogs": "Lähetä lokit",
 	"sendLogsHint": "Lokissa on virheitä. Lähetä ne kehittäjälle.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Lokitaso",
 	"logModeSimple": "Yksinkertainen",
 	"logModeDebug": "Vianmääritys",

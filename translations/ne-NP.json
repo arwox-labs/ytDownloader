@@ -331,6 +331,7 @@
 	"logs": "लगहरू",
 	"sendLogs": "लगहरू पठाउनुहोस्",
 	"sendLogsHint": "लगमा त्रुटिहरू छन्। ती विकासकर्तालाई पठाउनुहोस्।",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "लग स्तर",
 	"logModeSimple": "सामान्य",
 	"logModeDebug": "डिबग",

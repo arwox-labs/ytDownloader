@@ -331,6 +331,7 @@
 	"logs": "Journaux",
 	"sendLogs": "Envoyer les journaux",
 	"sendLogsHint": "Le journal contient des erreurs. Envoyez-les au développeur.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Niveau de journalisation",
 	"logModeSimple": "Simple",
 	"logModeDebug": "Débogage",

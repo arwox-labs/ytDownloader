@@ -331,6 +331,7 @@
 	"logs": "Protokolle",
 	"sendLogs": "Protokolle senden",
 	"sendLogsHint": "Das Protokoll enthält Fehler. Senden Sie sie an den Entwickler.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Protokollstufe",
 	"logModeSimple": "Einfach",
 	"logModeDebug": "Debug",
