@@ -382,8 +382,15 @@ const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
 const mainLogs = [];
 const origMainConsole = { log: console.log, info: console.info, warn: console.warn, error: console.error, debug: console.debug };
 
-function sanitizeEventValue(value) {
+function maskSecrets(value) {
 	return String(value ?? "")
+		.replace(/\b(socks4|socks5|socks5h|https?):\/\/[^\s/@:]+:[^\s/@]+@/gi, "$1://[credentials]@")
+		.replace(/(^|[\s"'=])[^\s/@:]+:[^\s/@]+@/g, "$1[credentials]@")
+		.replace(/--proxy\s+\S+/g, "--proxy [hidden]");
+}
+
+function sanitizeEventValue(value) {
+	return maskSecrets(String(value ?? ""))
 		.replace(/https?:\/\/\S+/g, "[url]")
 		.replace(/[A-Za-z]:\\[^\s"]+/g, "[path]")
 		.replace(/(?:[\w.-]+\/)+[\w.-]+/g, "[path]")
@@ -738,7 +745,7 @@ function createWindow() {
 		appState.mainWindow.webContents.openDevTools();
 	}
 
-	appState.mainWindow.webContents.on("console-message", (_event, level, message) => writeMainLog("renderer[" + level + "]: " + message));
+	appState.mainWindow.webContents.on("console-message", (_event, level, message) => writeMainLog("renderer[" + level + "]: " + maskSecrets(message)));
 	appState.mainWindow.loadFile("html/index.html");
 
 	appState.mainWindow.once("ready-to-show", () => {

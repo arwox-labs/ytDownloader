@@ -40,6 +40,7 @@ const playlistDownloader = {
 		entries: [],
 		isFetching: false,
 		isDownloading: false,
+		stopping: false,
 		isCancelled: false,
 		activeControllers: [],
 		bulkPreset: {
@@ -901,7 +902,7 @@ const playlistDownloader = {
 			return;
 		}
 
-		if (this.selectiveState.isDownloading) return;
+		if (this.selectiveState.isDownloading || this.selectiveState.stopping) return;
 
 		this.selectiveState.isDownloading = true;
 		this.selectiveState.isCancelled = false;
@@ -1026,7 +1027,8 @@ const playlistDownloader = {
 				entry.url,
 			].filter(Boolean);
 
-			console.log(`Command: ${this.state.ytDlpPath}`, args.join(" "));
+			const maskedArgs = args.map((a) => (this.config.proxy && a === this.config.proxy ? "[hidden]" : a));
+			console.log(`Command: ${this.state.ytDlpPath}`, maskedArgs.join(" "));
 
 			try {
 				await new Promise((resolve) => {
@@ -1099,7 +1101,10 @@ const playlistDownloader = {
 		}
 
 		this.selectiveState.isDownloading = false;
+		this.selectiveState.stopping = false;
+		this.selectiveState.activeControllers = [];
 		if (this.ui.selectiveDownloadBtn) this.ui.selectiveDownloadBtn.style.display = "inline-flex";
+		if (this.ui.selectiveDownloadBtn) this.ui.selectiveDownloadBtn.disabled = false;
 		if (this.ui.selectiveStopBtn) this.ui.selectiveStopBtn.style.display = "none";
 
 		const completedEntries = selectedEntries.filter((e) => e.status === "completed");
@@ -1115,16 +1120,14 @@ const playlistDownloader = {
 
 	stopSelectiveDownloads() {
 		this.selectiveState.isCancelled = true;
-		this.selectiveState.isDownloading = false;
+		if (this.selectiveState.isDownloading) this.selectiveState.stopping = true;
 
 		this.selectiveState.activeControllers.forEach((controller) => {
 			try {
 				controller.abort();
 			} catch (_) { }
 		});
-		this.selectiveState.activeControllers = [];
-
-		if (this.ui.selectiveDownloadBtn) this.ui.selectiveDownloadBtn.style.display = "inline-flex";
+		if (this.ui.selectiveDownloadBtn) this.ui.selectiveDownloadBtn.disabled = true;
 		if (this.ui.selectiveStopBtn) this.ui.selectiveStopBtn.style.display = "none";
 		this._updateEmptyStateUI();
 	},
@@ -1191,7 +1194,8 @@ const playlistDownloader = {
 				this.state.url,
 			].filter(Boolean);
 
-			console.log(`Command: ${this.state.ytDlpPath}`, allArgs.join(" "));
+			const maskedArgs = allArgs.map((a) => (this.config.proxy && a === this.config.proxy ? "[hidden]" : a));
+			console.log(`Command: ${this.state.ytDlpPath}`, maskedArgs.join(" "));
 			this.state.currentDownloadProcess = this.state.ytDlpWrap.exec(
 				allArgs,
 				{ shell: false },
