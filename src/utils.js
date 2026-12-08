@@ -2,6 +2,20 @@
  * Utility functions for YTDownloader renderer process
  */
 
+// yt-dlp defaults measured for this task: retries 10, fragment-retries 10, chunk size disabled.
+export const NETWORK_RESILIENCE_ARGS = [
+	"--retries",
+	"20",
+	"--fragment-retries",
+	"20",
+	"--retry-sleep",
+	"exp=1:8",
+	"--socket-timeout",
+	"30",
+	"--http-chunk-size",
+	"10M",
+];
+
 /**
  * Shorthand helper for document.getElementById
  * @param {string} id

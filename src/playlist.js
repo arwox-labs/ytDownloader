@@ -1,4 +1,4 @@
-import { getId, formatTime, escapeHtml, buildCodecFilter, isAutoScrollEnabled, setAutoScrollEnabled, scrollItemIntoView, parseCustomArgs, filterPlaylistArgs, cleanupStaleArtifacts } from "./utils.js";
+import { getId, formatTime, escapeHtml, buildCodecFilter, isAutoScrollEnabled, setAutoScrollEnabled, scrollItemIntoView, parseCustomArgs, filterPlaylistArgs, cleanupStaleArtifacts, NETWORK_RESILIENCE_ARGS } from "./utils.js";
 
 const {
 	clipboard,
@@ -1009,6 +1009,7 @@ const playlistDownloader = {
 				...(concurrentFragments > 1
 					? ["--concurrent-fragments", String(concurrentFragments)]
 					: []),
+				...NETWORK_RESILIENCE_ARGS,
 				"--ffmpeg-location",
 				this.state.ffmpegPath,
 				...(this.state.jsRuntimePath
@@ -1230,6 +1231,7 @@ const playlistDownloader = {
 			...(concurrentFragments > 1
 				? ["--concurrent-fragments", String(concurrentFragments)]
 				: []),
+			...NETWORK_RESILIENCE_ARGS,
 
 			"--ffmpeg-location",
 			this.state.ffmpegPath,

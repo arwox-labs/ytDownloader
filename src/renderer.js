@@ -15,6 +15,7 @@ import {
 	setAutoScrollEnabled,
 	scrollItemIntoView,
 	parseCustomArgs,
+	NETWORK_RESILIENCE_ARGS,
 } from "./utils.js";
 import {batchUrlKey, parseFloatingDropUrl} from "./floating-drop-url.js";
 import {selectVideo, selectAudio} from "./index.js";
@@ -2904,6 +2905,7 @@ class YtDownloaderApp {
 		const baseArgs = [
 			"--no-playlist",
 			"--no-mtime",
+			...NETWORK_RESILIENCE_ARGS,
 
 			...(concurrentFragments > 1
 				? ["--concurrent-fragments", String(concurrentFragments)]
