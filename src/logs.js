@@ -1,5 +1,8 @@
 export const MAX_LOGS = 500;
 export const logBuffer = [];
+let currentLogMode = "simple";
+const mainEventKeys = new Set();
+const mainEventKeyQueue = [];
 
 export function formatLogArg(arg) {
 	if (arg instanceof Error) {
@@ -183,6 +186,7 @@ function showToast(msg) {
 
 export function updateLogsUI() {
 	if (typeof document === "undefined") return;
+	const visibleEntries = logBuffer.filter((entry) => currentLogMode === "debug" || entry.level !== "debug");
 
 	const diag = getSystemDiagnostics();
 	const appLabel = typeof window !== "undefined" && window.i18n?.__ ? window.i18n.__("app") : "App";
@@ -205,19 +209,19 @@ export function updateLogsUI() {
 
 	const badge = document.getElementById("logsCountBadge");
 	if (badge) {
-		badge.textContent = `${logBuffer.length} ${entriesLabel}`;
+		badge.textContent = `${visibleEntries.length} ${entriesLabel}`;
 	}
 
 	const consoleEl = document.getElementById("logsConsole");
 	if (!consoleEl) return;
 
-	if (logBuffer.length === 0) {
+	if (visibleEntries.length === 0) {
 		const emptyText = typeof window !== "undefined" && window.i18n?.__ ? window.i18n.__("noLogsYet") : "No logs recorded yet.";
 		consoleEl.innerHTML = `<div class="logs-empty" id="logsEmptyState" data-translate="noLogsYet">${escapeHtml(emptyText)}</div>`;
 		return;
 	}
 
-	consoleEl.innerHTML = logBuffer
+	consoleEl.innerHTML = visibleEntries
 		.map(
 			(entry) =>
 				`<div class="log-entry log-entry-${escapeHtml(entry.level)}">` +
@@ -234,6 +238,7 @@ export function updateLogsUI() {
 
 export function appendLogEntryToUI(entry) {
 	if (typeof document === "undefined") return;
+	if (currentLogMode !== "debug" && entry.level === "debug") return;
 	const viewLogs = document.getElementById("view-logs");
 	if (!viewLogs || !viewLogs.classList.contains("active")) return;
 
@@ -284,17 +289,50 @@ if (typeof window !== "undefined") {
 				}
 			})
 			.catch(() => {});
+
+		const appendMainEvent = (event) => {
+			if (!event || typeof event !== "object") return;
+			const eventKey = JSON.stringify([event.ts, event.component, event.op, event.attempt]);
+			if (mainEventKeys.has(eventKey)) return;
+			mainEventKeys.add(eventKey);
+			mainEventKeyQueue.push(eventKey);
+			if (mainEventKeyQueue.length > MAX_LOGS) mainEventKeys.delete(mainEventKeyQueue.shift());
+
+			const component = event.component || "main";
+			const op = event.op || "event";
+			const code = event.code === "" || event.code == null ? "" : ` ${event.code}`;
+			const message = `${component}.${op}${code} attempt=${Number(event.attempt) || 0} duration=${Number(event.durationMs) || 0} ms — ${event.message || ""}`;
+			const time = event.ts ? new Date(event.ts).toLocaleTimeString() : null;
+			addLogEntry(event.level || "info", message, "main", time);
+			updateLogsUI();
+		};
+
+		window.electronAPI.ipcRenderer.on("main-event-entry", (_event, entry) => appendMainEvent(entry));
+		window.electronAPI.ipcRenderer
+			.invoke("get-event-log")
+			.then((events) => {
+				if (Array.isArray(events)) {
+					for (const event of events) appendMainEvent(event);
+				}
+			})
+			.catch(() => {});
 	}
 
 	document.addEventListener("DOMContentLoaded", () => {
 		const logModeSelect = document.getElementById("logModeSelect");
-		if (logModeSelect && window.electronAPI?.invoke) {
-			window.electronAPI.invoke("log-mode:get")
-				.then((mode) => { logModeSelect.value = mode === "debug" ? "debug" : "simple"; })
+		if (logModeSelect && window.electronAPI?.ipcRenderer?.invoke) {
+			window.electronAPI?.ipcRenderer?.invoke("log-mode:get")
+				.then((mode) => {
+					currentLogMode = mode === "debug" ? "debug" : "simple";
+					logModeSelect.value = currentLogMode;
+					updateLogsUI();
+				})
 				.catch((error) => console.error("Could not load log mode", error));
 			logModeSelect.addEventListener("change", async () => {
 				try {
-					await window.electronAPI.invoke("log-mode:set", logModeSelect.value);
+					currentLogMode = logModeSelect.value === "debug" ? "debug" : "simple";
+					await window.electronAPI?.ipcRenderer?.invoke("log-mode:set", currentLogMode);
+					updateLogsUI();
 				} catch (error) {
 					console.error("Could not save log mode", error);
 				}

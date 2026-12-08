@@ -197,6 +197,7 @@ let resolvedFfmpegVersion = "";
 let LOG_FILE_PATH = path.join(USER_DATA_PATH, "main.log");
 let logPathFallbackAttempted = false;
 const BOOT_TIME = Date.now();
+const mainEvents = [];
 
 function appendEventLog({ component, level = "info", code = "", op = "", attempt = 0, durationMs = 0, message = "" }) {
 	try {
@@ -207,7 +208,9 @@ function appendEventLog({ component, level = "info", code = "", op = "", attempt
 			level: sanitizeEventValue(level),
 			component: sanitizeEventValue(component),
 			code: sanitizeEventValue(code),
-			...(mode === "debug" || level !== "info" ? { op: sanitizeEventValue(op), attempt: Number(attempt) || 0, durationMs: Number(durationMs) || 0 } : {}),
+			op: sanitizeEventValue(op),
+			attempt: Number(attempt) || 0,
+			durationMs: Number(durationMs) || 0,
 			message: sanitizeEventValue(message),
 			mode,
 			version: app.getVersion(),
@@ -227,6 +230,9 @@ function appendEventLog({ component, level = "info", code = "", op = "", attempt
 			}
 		}
 		appendFileSync(currentPath, line);
+		mainEvents.push(entry);
+		if (mainEvents.length > 500) mainEvents.shift();
+		appState.mainWindow?.webContents.send("main-event-entry", entry);
 	} catch (_) {
 		// Event logging must not interrupt the app.
 	}
@@ -1128,6 +1134,10 @@ function registerFloatingDropIpc() {
 		if (!saveConfiguration(config)) throw new Error("Could not save log mode");
 		appState.config = config;
 		return mode;
+	});
+	ipcMain.handle("get-event-log", (event) => {
+		if (!fromMain(event)) throw new Error("Invalid event log sender");
+		return mainEvents;
 	});
 	ipcMain.handle("floating-drop:set-settings", (event, settings) => {
 		if (!fromMain(event)) throw new Error("Invalid floating drop settings sender");
