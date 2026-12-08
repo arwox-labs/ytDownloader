@@ -18,6 +18,7 @@ const { finished } = require("node:stream/promises");
 const path = require("path");
 const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
+const queueStore = require("./src/queue-store");
 const { classifyIncident } = require("./src/incident-rules");
 const { platform, homedir } = require("os");
 const { spawn, execFileSync } = require("node:child_process");
@@ -708,6 +709,8 @@ app.whenReady().then(async () => {
 		globalShortcut.register("CommandOrControl+Q", () => app.quit());
 	}
 	await initialize();
+	ipcMain.handle("queue:load", () => queueStore.loadQueue(app.getPath("userData")));
+	ipcMain.handle("queue:save", (_event, items) => queueStore.saveQueue(app.getPath("userData"), items));
 
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) {
