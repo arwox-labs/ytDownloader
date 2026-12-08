@@ -12,7 +12,9 @@ const {
 	screen,
 } = require("electron");
 const fs = require("fs").promises;
-const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } = require("fs");
+const { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } = require("fs");
+const { once } = require("node:events");
+const { finished } = require("node:stream/promises");
 const path = require("path");
 const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
@@ -653,6 +655,12 @@ if (!gotTheLock) {
 
 app.whenReady().then(async () => {
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
+	try {
+		const executableDirectory = path.dirname(process.execPath);
+		for (const name of await fs.readdir(executableDirectory)) {
+			if (name.endsWith(".old")) await fs.unlink(path.join(executableDirectory, name)).catch(() => {});
+		}
+	} catch (_) {}
 	await ffmpegInitialization;
 	if (process.argv.includes("--log-file")) writeMainLog("log-file flag received");
 	console.log("Log file:", LOG_FILE_PATH);
@@ -1444,30 +1452,57 @@ function registerIpcHandlers() {
 		writeMainLog(`info: action: update:check ${result.ok ? "ok" : "error"} ${result.ok ? `status=${result.status} ${result.available ? "available" : "current"}` : result.error}`);
 		return result;
 	});
-	ipcMain.handle("update:download", async () => {
+	ipcMain.handle("update:download", async (event) => {
 		writeMainLog("info: action: update:download start");
+		let destination;
 		try {
 			if (!latestForkUpdate) {
 				const checked = await checkForkUpdate();
 				if (!checked.ok) throw new Error(checked.error);
 			}
-			const response = await fetch(latestForkUpdate.url, { headers: { "User-Agent": "ytDownloader" }, signal: AbortSignal.timeout(120000) });
+			const response = await fetch(latestForkUpdate.url, { headers: { "User-Agent": "ytDownloader" }, signal: AbortSignal.timeout(600000) });
 			if (!response.ok) throw new Error(`download failed (${response.status})`);
-			const bytes = Buffer.from(await response.arrayBuffer());
-			if (bytes.length !== latestForkUpdate.size) throw new Error("download size mismatch");
-			const destination = path.join(app.getPath("temp"), "ytdownloader-update.exe");
-			await fs.writeFile(destination, bytes);
+			if (!response.body) throw new Error("download response has no body");
+			destination = path.join(app.getPath("temp"), "ytdownloader-update.exe");
+			const total = Number(response.headers.get("content-length")) || latestForkUpdate.size;
+			let received = 0;
+			const output = createWriteStream(destination);
+			const outputFinished = finished(output);
+			const progressTimer = setInterval(() => {
+				const percent = total > 0 ? Math.min(99, Math.max(0, Math.floor(received / total * 100))) : 0;
+				try { event.sender.send("update:progress", { percent, received, total }); } catch (_) {}
+			}, 200);
+			try {
+				for await (const chunk of response.body) {
+					received += chunk.length;
+					if (!output.write(chunk)) await once(output, "drain");
+				}
+				output.end();
+				await outputFinished;
+			} catch (error) {
+				output.destroy();
+				throw error;
+			} finally {
+				clearInterval(progressTimer);
+			}
+			if (received !== latestForkUpdate.size) {
+				await fs.unlink(destination).catch(() => {});
+				destination = null;
+				throw new Error("download size mismatch");
+			}
+			event.sender.send("update:progress", { percent: 100, received, total });
 			downloadedForkUpdate = destination;
 			appendEventLog({ component: "update", level: "info", op: "download", code: "ok" });
 			writeMainLog(`info: action: update:download ok status=${response.status}`);
 			return { ok: true, path: destination };
 		} catch (error) {
+			if (destination) await fs.unlink(destination).catch(() => {});
 			appendEventLog({ component: "update", level: "debug", op: "download", code: "error" });
 			writeMainLog(`info: action: update:download error ${error?.message || "update download failed"}`);
 			return { ok: false, error: error?.message || "update download failed" };
 		}
 	});
-	const applyForkUpdate = () => {
+	const applyForkUpdate = (event) => {
 		writeMainLog("info: action: update:apply start");
 		if (process.platform !== "win32") {
 			appendEventLog({ component: "update", level: "debug", op: "apply", code: "unsupported" });
@@ -1481,16 +1516,52 @@ function registerIpcHandlers() {
 		}
 		const target = process.execPath;
 		const old = `${target}.old`;
-		const script = path.join(path.dirname(target), `update-${Date.now()}.cmd`);
-		const cmdQuote = (value) => `"${String(value).replace(/%/g, "%%").replace(/"/g, '""')}"`;
-		const args = process.argv.slice(1).map(cmdQuote).join(" ");
-		const lines = ["@echo off", "timeout /t 3 /nobreak >nul", `copy /y ${cmdQuote(target)} ${cmdQuote(old)} >nul`, "if errorlevel 1 exit /b 1", "for /l %%i in (1,1,10) do (", `  move /y ${cmdQuote(downloadedForkUpdate)} ${cmdQuote(target)} >nul`, "  if not errorlevel 1 goto updated", "  timeout /t 2 /nobreak >nul", ")", "exit /b 1", ":updated", `start "" ${cmdQuote(target)} ${args}`];
 		try {
+			const probe = path.join(path.dirname(target), ".write-probe");
+			try {
+				writeFileSync(probe, "", "utf8");
+				unlinkSync(probe);
+			} catch (_) {
+				try { unlinkSync(probe); } catch (_) {}
+				return { ok: false, error: "read-only" };
+			}
+			const script = path.join(app.getPath("temp"), `ytdownloader-update-${Date.now()}.ps1`);
+			const psQuote = (value) => `'${String(value).replace(/'/g, "''")}'`;
+			const log = path.join(app.getPath("temp"), "ytdownloader-update.log");
+			const lines = [
+				`$target = ${psQuote(target)}`,
+				`$source = ${psQuote(downloadedForkUpdate)}`,
+				`$old = ${psQuote(old)}`,
+				`$log = ${psQuote(log)}`,
+				`$processIdToWait = ${process.pid}`,
+				`Add-Content -LiteralPath $log -Value "helper started pid=$processIdToWait" -Encoding UTF8`,
+				"for ($i = 0; $i -lt 60; $i++) {",
+				"  if (-not (Get-Process -Id $processIdToWait -ErrorAction SilentlyContinue)) { break }",
+				"  Start-Sleep -Milliseconds 500",
+				"}",
+				`Add-Content -LiteralPath $log -Value "wait complete" -Encoding UTF8`,
+				"try { Move-Item -LiteralPath $target -Destination $old -Force -ErrorAction Stop; Add-Content -LiteralPath $log -Value 'backup moved' -Encoding UTF8 } catch { Add-Content -LiteralPath $log -Value ('backup failed: ' + $_.Exception.Message) -Encoding UTF8; exit 1 }",
+				"$replaced = $false",
+				"for ($i = 1; $i -le 60; $i++) {",
+				"  try { Move-Item -LiteralPath $source -Destination $target -Force -ErrorAction Stop; $replaced = $true; break } catch { Add-Content -LiteralPath $log -Value ('replace attempt ' + $i + ' failed: ' + $_.Exception.Message) -Encoding UTF8; Start-Sleep -Seconds 1 }",
+				"}",
+				"if ($replaced) {",
+				`  Add-Content -LiteralPath $log -Value 'replaced=1' -Encoding UTF8`,
+				"  Start-Process -FilePath $target",
+				"  exit 0",
+				"}",
+				`Add-Content -LiteralPath $log -Value 'replaced=0' -Encoding UTF8`,
+				"try { Move-Item -LiteralPath $old -Destination $target -Force -ErrorAction Stop; Add-Content -LiteralPath $log -Value 'backup restored' -Encoding UTF8 } catch { Add-Content -LiteralPath $log -Value ('restore failed: ' + $_.Exception.Message) -Encoding UTF8 }",
+				"exit 1",
+			];
 			writeFileSync(script, lines.join("\r\n"), "utf8");
-			spawn("cmd.exe", ["/c", script], { detached: true, stdio: "ignore" }).unref();
+			event?.sender.send("update:state", { state: "installing" });
+			const helper = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", ..."-WindowStyle Hidden".split(" "), "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
+			helper.unref();
+			event?.sender.send("update:state", { state: "restarting" });
 			appendEventLog({ component: "update", level: "info", op: "apply", code: "ok" });
 			writeMainLog("info: action: update:apply ok helper=started");
-			setTimeout(() => app.quit(), 300);
+			setTimeout(() => app.quit(), 800);
 			return { ok: true };
 		} catch (error) {
 			appendEventLog({ component: "update", level: "debug", op: "apply", code: "error" });
@@ -1498,7 +1569,7 @@ function registerIpcHandlers() {
 			return { ok: false, error: error?.message || "update apply failed" };
 		}
 	};
-	ipcMain.handle("update:apply", () => applyForkUpdate());
+	ipcMain.handle("update:apply", (event) => applyForkUpdate(event));
 	ipcMain.handle("logs:send", async (event) => {
 		if (!fromMain(event)) {
 			writeMainLog("info: action: logs:send error invalid sender");
@@ -1567,10 +1638,10 @@ function registerIpcHandlers() {
 		}
 	});
 
-	ipcMain.on("install-update", (_event, opts = {}) => {
+	ipcMain.on("install-update", (event, opts = {}) => {
 		const isSilent = opts.isSilent !== undefined ? opts.isSilent : true;
 		const isForceRunAfter = opts.isForceRunAfter !== undefined ? opts.isForceRunAfter : true;
-		const result = applyForkUpdate();
+		const result = applyForkUpdate(event);
 		if (!result.ok && appState.mainWindow && !appState.mainWindow.isDestroyed()) appState.mainWindow.webContents.send("update-error", { message: result.error, isManual: true });
 	});
 

@@ -254,7 +254,10 @@ test.describe("Compressor Page Tests", () => {
 
 		const commands = await getFfmpegCommands(page);
 		expect(commands.length).toBeGreaterThan(0);
-		const ffmpegCmd = commands[commands.length - 1];
+		const ffmpegCmd = commands.find((command) =>
+			/video_(to_compress|uppercase)_compressed(_\d+)?\.mp4/.test(command.join(" "))
+		);
+		expect(ffmpegCmd).toBeDefined();
 
 		const outputPath = ffmpegCmd[ffmpegCmd.length - 1];
 		expect(outputPath, outputPath).toMatch(/video_to_compress_compressed(_\d+)?\.mp4/);
@@ -294,7 +297,10 @@ test.describe("Compressor Page Tests", () => {
 
 		const commands = await getFfmpegCommands(page);
 		expect(commands.length).toBeGreaterThan(0);
-		const ffmpegCmd = commands[commands.length - 1];
+		const ffmpegCmd = commands.find((command) =>
+			/video_(to_compress|uppercase)_compressed(_\d+)?\.mp4/.test(command.join(" "))
+		);
+		expect(ffmpegCmd).toBeDefined();
 
 		const outputPath = ffmpegCmd[ffmpegCmd.length - 1];
 		expect(outputPath, outputPath).toMatch(/video_uppercase_compressed(_\d+)?\.mp4/);

@@ -1203,7 +1203,36 @@ function initPreferences() {
 
 	const checkUpdateBtn = getId("checkUpdateBtn");
 	const updateStatus = getId("updateStatus");
+	const updateProgress = getId("updateProgress");
+	const updateProgressBar = getId("updateProgressBar");
+	function setUpdatePercent(percent) {
+		const value = Math.max(0, Math.min(100, percent));
+		if (updateProgress) {
+			updateProgress.classList.remove("hidden");
+			updateProgress.setAttribute("aria-valuenow", String(value));
+		}
+		if (updateProgressBar) updateProgressBar.style.width = `${value}%`;
+	}
+	function resetUpdateProgress() {
+		if (updateProgress) {
+			updateProgress.classList.add("hidden");
+			updateProgress.setAttribute("aria-valuenow", "0");
+		}
+		if (updateProgressBar) updateProgressBar.style.width = "0%";
+	}
+	ipcRenderer.on("update:progress", (_event, payload) => {
+		if (payload && typeof payload.percent === "number") {
+			setUpdatePercent(payload.percent);
+			if (updateStatus) updateStatus.textContent = window.i18n.__("updateInstalling") + " " + payload.percent + " %";
+		}
+	});
+	ipcRenderer.on("update:state", (_event, payload) => {
+		if (!payload || !updateStatus) return;
+		if (payload.state === "installing") updateStatus.textContent = window.i18n.__("updateInstalling");
+		if (payload.state === "restarting") updateStatus.textContent = window.i18n.__("updateRestart");
+	});
 	async function installAppUpdate(statusEl, btn) {
+		resetUpdateProgress();
 		const writeStatus = (text) => {
 			if (statusEl) statusEl.textContent = text;
 		};
@@ -1227,8 +1256,10 @@ function initPreferences() {
 			writeStatus(window.i18n.__("updateInstalling"));
 			const applied = await window.electronAPI.ipcRenderer.invoke("update:apply", { path: downloaded.path, url: downloaded.url });
 			if (!applied || !applied.ok) throw new Error(applied && applied.error ? applied.error : "Update apply failed");
+			setUpdatePercent(100);
 			writeStatus(window.i18n.__("updateRestart"));
 		} catch (error) {
+			resetUpdateProgress();
 			writeStatus(window.i18n.__("updateFailed"));
 			console.error("Failed to check or install application update:", error);
 		}
