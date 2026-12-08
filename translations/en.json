@@ -330,6 +330,7 @@
 	"completed": "Completed",
 	"logs": "Logs",
 	"sendLogs": "Send logs",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"sendLogsHint": "There are errors in the log. Send them to the developer.",
 	"logModeLabel": "Log level",
 	"logModeSimple": "Simple",

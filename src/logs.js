@@ -302,6 +302,7 @@ if (typeof window !== "undefined") {
 		}
 
 		const sendLogsBtn = document.getElementById("sendLogsBtn");
+		if (!document.getElementById("autoSendLogs")) console.warn("autoSendLogs checkbox missing");
 		const setIncidentRed = (red) => {
 			if (!sendLogsBtn) return;
 			if (red) {
