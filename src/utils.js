@@ -17,6 +17,32 @@ export const NETWORK_RESILIENCE_ARGS = [
 ];
 
 /**
+ * Removes failed-download WebP thumbnails matching a title.
+ * @param {string} dir
+ * @param {string} title
+ * @returns {number}
+ */
+export function removeFailedThumbnails(dir, title) {
+	const fs = window.electronAPI?.fs;
+	if (!fs?.readdirSync || typeof fs.unlinkSync !== "function") return 0;
+	const titlePrefix = String(title || "")
+		.replace(/"/g, "'")
+		.slice(0, 40)
+		.toLowerCase();
+	if (!titlePrefix) return 0;
+	const separator = String(dir).endsWith("/") || String(dir).endsWith("\\") ? "" : "/";
+	let deleted = 0;
+	for (const entry of fs.readdirSync(dir)) {
+		const name = typeof entry === "string" ? entry : entry?.name;
+		if (typeof name === "string" && name.endsWith(".webp") && name.toLowerCase().includes(titlePrefix)) {
+			fs.unlinkSync(`${dir}${separator}${name}`);
+			deleted += 1;
+		}
+	}
+	return deleted;
+}
+
+/**
  * Shorthand helper for document.getElementById
  * @param {string} id
  * @returns {HTMLElement | null}

@@ -16,6 +16,7 @@ import {
 	scrollItemIntoView,
 	parseCustomArgs,
 	NETWORK_RESILIENCE_ARGS,
+	removeFailedThumbnails,
 } from "./utils.js";
 import {batchUrlKey, parseFloatingDropUrl} from "./floating-drop-url.js";
 import {selectVideo, selectAudio} from "./index.js";
@@ -2632,6 +2633,11 @@ class YtDownloaderApp {
 				if (didRetain) {
 					this._releaseInfoJson(job.infoJsonPath);
 					didRetain = false;
+				}
+				try {
+					removeFailedThumbnails(this.state.downloadDir, job.title);
+				} catch (cleanupError) {
+					console.warn("Failed to remove download thumbnails:", cleanupError);
 				}
 				this._handleDownloadError(error, randomId, controller);
 			});
