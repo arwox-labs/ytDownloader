@@ -1203,33 +1203,40 @@ function initPreferences() {
 
 	const checkUpdateBtn = getId("checkUpdateBtn");
 	const updateStatus = getId("updateStatus");
-	let availableUpdate = null;
-	if (checkUpdateBtn && updateStatus) {
-		checkUpdateBtn.addEventListener("click", async () => {
-			try {
-				if (!availableUpdate) {
-					const res = await window.electronAPI.ipcRenderer.invoke("update:check");
-					if (!res || !res.ok) throw new Error(res && res.error ? res.error : "Update check failed");
-					if (!res.available) {
-						updateStatus.textContent = window.i18n.__("updateLatest");
-						return;
-					}
-					availableUpdate = res;
-					updateStatus.textContent = `${window.i18n.__("updateAvailable")} ${res.version}`;
-					checkUpdateBtn.textContent = window.i18n.__("updateInstall");
+	async function installAppUpdate(statusEl, btn) {
+		const writeStatus = (text) => {
+			if (statusEl) statusEl.textContent = text;
+		};
+
+		try {
+			if (!btn.dataset.updateVersion) {
+				const res = await window.electronAPI.ipcRenderer.invoke("update:check");
+				if (!res || !res.ok) throw new Error(res && res.error ? res.error : "Update check failed");
+				if (!res.available) {
+					writeStatus(window.i18n.__("updateLatest"));
 					return;
 				}
-
-				const downloaded = await window.electronAPI.ipcRenderer.invoke("update:download");
-				if (!downloaded || !downloaded.ok) throw new Error(downloaded && downloaded.error ? downloaded.error : "Update download failed");
-				updateStatus.textContent = window.i18n.__("updateInstalling");
-				const applied = await window.electronAPI.ipcRenderer.invoke("update:apply", { path: downloaded.path, url: downloaded.url });
-				if (!applied || !applied.ok) throw new Error(applied && applied.error ? applied.error : "Update apply failed");
-				updateStatus.textContent = window.i18n.__("updateRestart");
-			} catch (error) {
-				updateStatus.textContent = window.i18n.__("updateFailed");
-				console.error("Failed to check or install application update:", error);
+				btn.dataset.updateVersion = res.version;
+				writeStatus(`${window.i18n.__("updateAvailable")} ${res.version}`);
+				btn.textContent = window.i18n.__("updateInstall");
+				return;
 			}
+
+			const downloaded = await window.electronAPI.ipcRenderer.invoke("update:download");
+			if (!downloaded || !downloaded.ok) throw new Error(downloaded && downloaded.error ? downloaded.error : "Update download failed");
+			writeStatus(window.i18n.__("updateInstalling"));
+			const applied = await window.electronAPI.ipcRenderer.invoke("update:apply", { path: downloaded.path, url: downloaded.url });
+			if (!applied || !applied.ok) throw new Error(applied && applied.error ? applied.error : "Update apply failed");
+			writeStatus(window.i18n.__("updateRestart"));
+		} catch (error) {
+			writeStatus(window.i18n.__("updateFailed"));
+			console.error("Failed to check or install application update:", error);
+		}
+	}
+
+	if (checkUpdateBtn && updateStatus) {
+		checkUpdateBtn.addEventListener("click", () => {
+			installAppUpdate(updateStatus, checkUpdateBtn);
 		});
 	}
 
@@ -1257,9 +1264,8 @@ function initPreferences() {
 
 	if (checkForUpdatesBtn) {
 		checkForUpdatesBtn.addEventListener("click", () => {
-			const channel = localStorage.getItem("updateChannel") || "stable";
 			setUpdateStatus(window.i18n ? window.i18n.__("checkingForUpdates") : "Checking for updates...", "checking");
-			ipcRenderer.send("check-for-updates", { isManual: true, channel });
+			installAppUpdate(updateCheckStatus, checkForUpdatesBtn);
 		});
 	}
 
