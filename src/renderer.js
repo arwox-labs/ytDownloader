@@ -2305,7 +2305,7 @@ class YtDownloaderApp {
 		} else {
 			const statusEl = $(`${randomId}_status`);
 			if (statusEl) {
-				statusEl.textContent = i18n.__("downloading") || "Downloading...";
+				statusEl.textContent = i18n.__("preparing") || "Preparing...";
 				statusEl.classList.remove("status-error");
 				statusEl.onclick = null;
 				statusEl.onkeydown = null;
@@ -2344,6 +2344,18 @@ class YtDownloaderApp {
 	 */
 	_runDownloadProcess(randomId, job, controller) {
 		this._ensureJobCommand(job);
+		const statusEl = $(`${randomId}_status`);
+		if (statusEl && !statusEl.preparingTimer) {
+			statusEl.preparingStartedAt = Date.now();
+			statusEl.preparingTimer = setInterval(() => {
+				const elapsedSeconds = Math.floor(
+					(Date.now() - statusEl.preparingStartedAt) / 1000,
+				);
+				if (elapsedSeconds >= 10) {
+					statusEl.textContent = `${i18n.__("preparing") || "Preparing..."} ${elapsedSeconds} s`;
+				}
+			}, 1000);
+		}
 		let downloadArgs = job.downloadArgs;
 		let tempFilePath = job.tempFilePath;
 
@@ -2504,11 +2516,14 @@ class YtDownloaderApp {
 
 		downloadProcess
 			.on("progress", (progress) => {
+				if (progress?.percent != null || progress?.currentSpeed) {
+					const statusEl = $(`${randomId}_status`);
+					if (statusEl?.preparingTimer) {
+						clearInterval(statusEl.preparingTimer);
+						statusEl.preparingTimer = null;
+					}
+				}
 				this._updateProgressUI(randomId, progress);
-			})
-			.once("ytDlpEvent", () => {
-				const el = $(`${randomId}_status`) || $(`${randomId}_prog`);
-				if (el) el.textContent = i18n.__("downloading");
 			})
 			.once("close", (code) => {
 				window.removeEventListener("beforeunload", onBeforeUnload);
@@ -3207,6 +3222,11 @@ class YtDownloaderApp {
 	 * Handles the completion of a download process.
 	 */
 	_handleDownloadCompletion(code, randomId, actualFilePath, job, controller) {
+		const statusEl = $(`${randomId}_status`);
+		if (statusEl?.preparingTimer) {
+			clearInterval(statusEl.preparingTimer);
+			statusEl.preparingTimer = null;
+		}
 		this.state.basketPercents.delete(randomId);
 		const wasActive = this.state.downloadControllers.delete(randomId);
 		if (wasActive) {
@@ -3266,6 +3286,11 @@ class YtDownloaderApp {
 	 * Handles an error during the download process.
 	 */
 	_handleDownloadError(error, randomId, controller = null, wasActive = false) {
+		const timerStatusEl = $(`${randomId}_status`);
+		if (timerStatusEl?.preparingTimer) {
+			clearInterval(timerStatusEl.preparingTimer);
+			timerStatusEl.preparingTimer = null;
+		}
 		this.state.basketPercents.delete(randomId);
 		const removedController = this.state.downloadControllers.delete(randomId);
 		const isActive = wasActive || removedController;
@@ -4734,6 +4759,15 @@ class YtDownloaderApp {
 			typeof progress?.percent === "number" &&
 			Number.isFinite(progress.percent) &&
 			!Number.isNaN(progress.percent);
+		if (hasValidPercent || progress?.currentSpeed) {
+			if (statusEl?.preparingTimer) {
+				clearInterval(statusEl.preparingTimer);
+				statusEl.preparingTimer = null;
+			}
+			if (statusEl && !progress?.statusText) {
+				statusEl.textContent = i18n.__("downloading") || "Downloading...";
+			}
+		}
 		if (hasValidPercent) {
 			this.state.basketPercents.set(
 				randomId,
@@ -4791,7 +4825,7 @@ class YtDownloaderApp {
 			} else if (hasValidPercent) {
 				const percentNum = Math.round(progress.percent);
 				statusEl.textContent = `${i18n.__("downloading") || "Downloading..."} ${percentNum}%`;
-			} else {
+			} else if (progress?.currentSpeed) {
 				statusEl.textContent = i18n.__("downloading") || "Downloading...";
 			}
 		}
@@ -5062,6 +5096,11 @@ class YtDownloaderApp {
 	 * @param {string} id The ID of the download item.
 	 */
 	_cancelDownload(id) {
+		const statusEl = $(`${id}_status`);
+		if (statusEl?.preparingTimer) {
+			clearInterval(statusEl.preparingTimer);
+			statusEl.preparingTimer = null;
+		}
 		// If it's an active download
 		if (this.state.downloadControllers.has(id)) {
 			const controller = this.state.downloadControllers.get(id);
