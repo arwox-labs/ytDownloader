@@ -331,6 +331,7 @@
 	"logs": "Günlükler",
 	"sendLogs": "Günlükleri gönder",
 	"sendLogsHint": "Günlükte hatalar var. Bunları geliştiriciye gönderin.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Günlük düzeyi",
 	"logModeSimple": "Basit",
 	"logModeDebug": "Hata ayıklama",

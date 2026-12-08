@@ -1390,6 +1390,13 @@ function initDependenciesTab() {
 			const pathEl = ffprobePathEl || getId("depFfprobePath");
 			if (pathEl) pathEl.textContent = p;
 		};
+		const bins = window.AppBinaries || {};
+		if (bins.ffmpegExe || bins.ffprobeExe) {
+			setFfmpegUI(bins.ffmpegVersion || bundledText(), bins.ffmpegExe || notFoundText(), !bins.ffmpegExe);
+			setFfprobeUI(bundledText(), !bins.ffprobeExe);
+			setFfprobePath(bins.ffprobeExe || notFoundText());
+			return;
+		}
 		const portableTempHint = getId("portableTempHint");
 		if (portableTempHint) {
 			const tmpPath = tmpdir ? tmpdir() : "";

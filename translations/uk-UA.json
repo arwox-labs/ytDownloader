@@ -331,6 +331,7 @@
 	"logs": "Журнали",
 	"sendLogs": "Надіслати журнали",
 	"sendLogsHint": "У журналі є помилки. Надішліть їх розробнику.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Рівень журналу",
 	"logModeSimple": "Простий",
 	"logModeDebug": "Налагодження",

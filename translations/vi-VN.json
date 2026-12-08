@@ -331,6 +331,7 @@
 	"logs": "Nhật ký",
 	"sendLogs": "Gửi nhật ký",
 	"sendLogsHint": "Nhật ký có lỗi. Hãy gửi chúng cho nhà phát triển.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Mức nhật ký",
 	"logModeSimple": "Đơn giản",
 	"logModeDebug": "Gỡ lỗi",

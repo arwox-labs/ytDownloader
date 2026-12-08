@@ -331,6 +331,7 @@
 	"logs": "ログ",
 	"sendLogs": "ログを送信",
 	"sendLogsHint": "ログにエラーがあります。開発者に送信してください。",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "ログレベル",
 	"logModeSimple": "シンプル",
 	"logModeDebug": "デバッグ",

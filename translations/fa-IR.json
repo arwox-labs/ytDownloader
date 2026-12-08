@@ -331,6 +331,7 @@
 	"logs": "گزارش‌ها",
 	"sendLogs": "ارسال گزارش‌ها",
 	"sendLogsHint": "در گزارش خطاهایی وجود دارد. آن‌ها را برای توسعه‌دهنده بفرستید.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "سطح گزارش",
 	"logModeSimple": "ساده",
 	"logModeDebug": "اشکال‌زدایی",

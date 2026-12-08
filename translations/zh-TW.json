@@ -331,6 +331,7 @@
 	"logs": "記錄",
 	"sendLogs": "傳送記錄",
 	"sendLogsHint": "記錄中有錯誤。請將其傳送給開發者。",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "記錄層級",
 	"logModeSimple": "簡單",
 	"logModeDebug": "偵錯",

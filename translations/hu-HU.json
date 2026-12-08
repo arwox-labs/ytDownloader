@@ -331,6 +331,7 @@
 	"logs": "Naplók",
 	"sendLogs": "Naplók küldése",
 	"sendLogsHint": "A napló hibákat tartalmaz. Küldje el őket a fejlesztőnek.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Naplózási szint",
 	"logModeSimple": "Egyszerű",
 	"logModeDebug": "Hibakeresés",

@@ -543,6 +543,8 @@ let clipboardPendingSince = 0;
 let lastClipboardBusyLogAt = 0;
 let lastClipboardEmptyLogAt = 0;
 let lastClipboardSameLogAt = 0;
+let clipboardSummaryStartedAt = Date.now();
+const clipboardSummary = { ticks: 0, changes: 0, added: 0, skipped: 0 };
 
 function appendClipboardLog(text) {
 	try {
@@ -632,6 +634,7 @@ app.on("before-quit", () => {
 	writeMainLog("lifecycle: before-quit t=" + (Date.now() - BOOT_TIME));
 	appState.isQuitting = true;
 	clearInterval(clipboardWatcherTimer);
+	clipboardWatcherTimer = null;
 	globalShortcut.unregisterAll();
 	saveConfiguration();
 });
@@ -724,7 +727,6 @@ function createWindow() {
 
 	appState.mainWindow.on("resize", saveBounds);
 	appState.mainWindow.on("move", saveBounds);
-	appState.mainWindow.on("hide", pauseClipboardWatcher);
 	appState.mainWindow.on("show", resumeClipboardWatcher);
 
 	appState.mainWindow.on("maximize", () => {
@@ -739,7 +741,6 @@ function createWindow() {
 		if (!appState.isQuitting && appState.trayEnabled) {
 			event.preventDefault();
 			appState.mainWindow.hide();
-			pauseClipboardWatcher();
 			if (app.dock) app.dock.hide();
 		}
 	});
@@ -773,7 +774,6 @@ function createWindow() {
 	});
 	appState.mainWindow.webContents.on("preload-error", (_e, p, err) => console.error("preload-error:", p, err?.message));
 	appState.mainWindow.on("closed", () => {
-		pauseClipboardWatcher();
 		appState.mainWindow = null;
 		appState.floatingDropReady = false;
 		appState.floatingDropCount = 0;
@@ -922,10 +922,19 @@ async function resumeClipboardWatcher() {
 		appendClipboardLog("watcher-skip: no-main-window");
 		return;
 	}
+	if (appState.config.floatingDrop?.enabled === false) {
+		appendClipboardLog("watcher-skip: disabled");
+		return;
+	}
 	try { lastClipboardText = (await clipboard.readText()).trim(); } catch { lastClipboardText = ""; }
 
 	clipboardWatcherTimer = setInterval(async () => {
-		if (!appState.mainWindow || appState.mainWindow.isDestroyed()) return;
+		clipboardSummary.ticks += 1;
+		if (Date.now() - clipboardSummaryStartedAt >= 60000) {
+			appendClipboardLog(`watch-summary ticks=${clipboardSummary.ticks} changes=${clipboardSummary.changes} added=${clipboardSummary.added} skipped=${clipboardSummary.skipped}`);
+			clipboardSummary.ticks = clipboardSummary.changes = clipboardSummary.added = clipboardSummary.skipped = 0;
+			clipboardSummaryStartedAt = Date.now();
+		}
 		if (readingClipboard) {
 			if (Date.now() - lastClipboardBusyLogAt >= 30000) {
 				lastClipboardBusyLogAt = Date.now();
@@ -939,7 +948,14 @@ async function resumeClipboardWatcher() {
 			const readStarted = Date.now();
 			const { text, strategy } = await readClipboardByStrategy();
 			const readMs = Date.now() - readStarted;
-		if (!text) {
+			if (!text && text !== lastClipboardText) {
+				lastClipboardText = text;
+				clipboardSummary.changes += 1;
+				appendClipboardLog(`clip:0 sha=${crypto.createHash("sha1").update(text).digest("hex").slice(0, 8)} host=-`);
+				clipboardSummary.skipped += 1;
+				appendClipboardLog("clip-decision added=0 duplicates=0 rejected=1 reason=empty");
+			}
+			if (!text) {
 				recordClipboardResult(strategy, "empty");
 				if (Date.now() - lastClipboardEmptyLogAt >= 60000) {
 					lastClipboardEmptyLogAt = Date.now();
@@ -956,7 +972,15 @@ async function resumeClipboardWatcher() {
 			}
 
 			lastClipboardText = text;
+			clipboardSummary.changes += 1;
+			const firstUrl = (text.match(/https?:\/\/[^\s"'<>`]+/i) || [])[0];
+			let loggedHost = "-";
+			try { if (firstUrl) loggedHost = new URL(firstUrl).hostname.toLowerCase() || "-"; } catch {}
+			appendClipboardLog(`clip:${text.length} sha=${crypto.createHash("sha1").update(text).digest("hex").slice(0, 8)} host=${loggedHost}`);
 			let found = 0;
+			let duplicates = 0;
+			let rejected = 0;
+			let decisionReason = "none";
 			let validIds = 0;
 			const matches = text.match(/https?:\/\/[^\s"'<>`]+/gi) || [];
 			appendClipboardLog(`text_changed tokens=${text.split(/\s+/).filter(Boolean).length} matches=${matches.length}`);
@@ -965,7 +989,11 @@ async function resumeClipboardWatcher() {
 				const score = clipboardHealth.scores[strategy];
 				appendClipboardLog(`strategy=${strategy} score=ok:${score.ok} empty:${score.empty} junk:${score.junk}`);
 				appendClipboardLog("reject noturl");
+				rejected += 1;
+				decisionReason = "noturl";
 				appendClipboardLog("candidates=0");
+				clipboardSummary.skipped += 1;
+				appendClipboardLog(`clip-decision added=0 duplicates=0 rejected=${rejected} reason=${decisionReason}`);
 				return;
 			}
 			for (const match of matches.slice(0, 20)) {
@@ -985,7 +1013,7 @@ async function resumeClipboardWatcher() {
 						}
 					}
 
-					if (!videoId) appendClipboardLog("reject host=" + host);
+					if (!videoId) { appendClipboardLog("reject host=" + host); rejected += 1; decisionReason = "host"; }
 
 					if (videoId) {
 						validIds++;
@@ -996,6 +1024,7 @@ async function resumeClipboardWatcher() {
 						const previous = recentClipboardIds.get(videoId);
 						if (previous !== undefined && now - previous <= 5000) {
 							appendClipboardLog(`dedupe videoId=${videoId}`);
+							duplicates += 1;
 							continue;
 						}
 						recentClipboardIds.set(videoId, now);
@@ -1008,6 +1037,8 @@ async function resumeClipboardWatcher() {
 					}
 				} catch {
 					appendClipboardLog("reject noturl");
+					rejected += 1;
+					decisionReason = "noturl";
 				}
 			}
 			if (validIds) recordClipboardResult(strategy, "ok");
@@ -1015,6 +1046,11 @@ async function resumeClipboardWatcher() {
 			const score = clipboardHealth.scores[strategy];
 			appendClipboardLog(`strategy=${strategy} score=ok:${score.ok} empty:${score.empty} junk:${score.junk}`);
 			appendClipboardLog(`candidates=${found}`);
+			if (found === 0 && duplicates === 0 && rejected === 0) { rejected = 1; decisionReason = matches.length ? "host" : "noturl"; }
+			if (rejected && decisionReason === "none") decisionReason = "host";
+			clipboardSummary.added += found;
+			clipboardSummary.skipped += duplicates + rejected;
+			appendClipboardLog(`clip-decision added=${found} duplicates=${duplicates} rejected=${rejected} reason=${decisionReason}`);
 		} catch {
 			return;
 		} finally {
@@ -1067,6 +1103,8 @@ function registerFloatingDropIpc() {
 		};
 		if (!saveConfiguration(config)) throw new Error("Could not save floating drop settings");
 		appState.config = config;
+		if (settings.enabled === false) pauseClipboardWatcher();
+		else resumeClipboardWatcher();
 		updateFloatingDropWindow();
 		return getFloatingDropSettings();
 	});

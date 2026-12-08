@@ -331,6 +331,7 @@
 	"logs": "Erregistroak",
 	"sendLogs": "Bidali erregistroak",
 	"sendLogsHint": "Erroreak daude erregistroan. Bidali garatzaileari.",
+	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Erregistro-maila",
 	"logModeSimple": "Sinplea",
 	"logModeDebug": "Arazketa",
