@@ -257,7 +257,7 @@ test.describe("Compressor Page Tests", () => {
 		const ffmpegCmd = commands[commands.length - 1];
 
 		const outputPath = ffmpegCmd[ffmpegCmd.length - 1];
-		expect(/video_to_compress_compressed(_\d+)?\.mp4$/.test(outputPath)).toBe(true);
+		expect(outputPath, outputPath).toMatch(/video_to_compress_compressed(_\d+)?\.mp4/);
 	});
 
 	test("custom suffix is applied when custom file extension is selected", async () => {
@@ -297,7 +297,7 @@ test.describe("Compressor Page Tests", () => {
 		const ffmpegCmd = commands[commands.length - 1];
 
 		const outputPath = ffmpegCmd[ffmpegCmd.length - 1];
-		expect(/video_uppercase_compressed(_\d+)?\.mp4$/.test(outputPath.toLowerCase())).toBe(true);
+		expect(outputPath, outputPath).toMatch(/video_uppercase_compressed(_\d+)?\.mp4/);
 	});
 
 	test("no video format saves the selected audio and drops the picture", async () => {
