@@ -97,6 +97,35 @@ test.describe("Main Page Download Tests", () => {
 		expect(downloadCmd.join(" ")).toContain("dQw4w9WgXcQ");
 	});
 
+	test("network resilience flags are present in the download command", async () => {
+		const testUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+
+		await page.evaluate((url) => {
+			window.electronAPI.clipboard.writeText(url);
+		}, testUrl);
+
+		await page.click("#pasteUrl");
+		await waitForInfoPanel(page);
+
+		await clearExecutedCommands(page);
+		await triggerClick(page, "videoDownload");
+
+		await page.waitForFunction(() => {
+			const cmds = window.__executedCommands || [];
+			return cmds.some((cmd) => cmd.includes("--retries"));
+		});
+
+		const commands = await getExecutedCommands(page);
+		const downloadCmd = commands.find((cmd) => cmd.includes("--retries"));
+		expect(downloadCmd).toBeDefined();
+		expect(downloadCmd[downloadCmd.indexOf("--retries") + 1]).toBe("20");
+		expect(downloadCmd[downloadCmd.indexOf("--fragment-retries") + 1]).toBe("20");
+		expect(downloadCmd[downloadCmd.indexOf("--retry-sleep") + 1]).toBe("exp=1:8");
+		expect(downloadCmd[downloadCmd.indexOf("--socket-timeout") + 1]).toBe("30");
+		expect(downloadCmd[downloadCmd.indexOf("--http-chunk-size") + 1]).toBe("10M");
+		expect(downloadCmd.indexOf("--retries")).toBeLessThan(downloadCmd.indexOf("--http-chunk-size"));
+	});
+
 	test("audio download produces correct yt-dlp command", async () => {
 		const testUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 
