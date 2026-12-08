@@ -121,10 +121,14 @@ function prepareYTDlpOptions(options, cancellationSignal) {
 
 function createYTDlpWrapInstance(binaryPath) {
 	const instance = new YTDlpWrap(binaryPath);
+	const cleanFfmpegArgs = (args) => {
+		if (process.env.YTDOWNLOADER_RESOLVED_FFMPEG_PATH || process.env.YTDOWNLOADER_FFMPEG_PATH) return args;
+		return Array.isArray(args) ? args.filter((arg, index) => arg !== "--ffmpeg-location" && args[index - 1] !== "--ffmpeg-location") : args;
+	};
 	return {
 		exec: (args = [], options = {}, cancellationSignal) => {
 			const { localOpts, realSignal } = prepareYTDlpOptions(options, cancellationSignal);
-			const proc = instance.exec(args, localOpts, realSignal);
+			const proc = instance.exec(cleanFfmpegArgs(args), localOpts, realSignal);
 			const spawnargs =
 				proc.ytDlpProcess && proc.ytDlpProcess.spawnargs
 					? [...proc.ytDlpProcess.spawnargs]
@@ -190,7 +194,7 @@ function createYTDlpWrapInstance(binaryPath) {
 		},
 		execPromise: (args = [], options = {}, cancellationSignal) => {
 			const { localOpts, realSignal } = prepareYTDlpOptions(options, cancellationSignal);
-			return instance.execPromise(args, localOpts, realSignal);
+			return instance.execPromise(cleanFfmpegArgs(args), localOpts, realSignal);
 		},
 		getExtractorTitles: () => {
 			return instance.getExtractorTitles();
@@ -264,7 +268,7 @@ const spawnWrapper = (command, args = [], options = {}) => {
 	return childWrapper;
 };
 
-const envObj = { ...process.env };
+const envObj = { ...process.env, YTDOWNLOADER_FFMPEG_PATH: process.env.YTDOWNLOADER_FFMPEG_PATH || process.env.YTDOWNLOADER_RESOLVED_FFMPEG_PATH || "" };
 
 contextBridge.exposeInMainWorld("electronAPI", {
 	getFloatingDropSettings: () => ipcRenderer.invoke("floating-drop:get-settings"),

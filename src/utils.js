@@ -223,13 +223,19 @@ export function getFfmpegPath() {
 		env.YTDOWNLOADER_FFMPEG_PATH &&
 		fs.existsSync(env.YTDOWNLOADER_FFMPEG_PATH)
 	) {
-		return env.YTDOWNLOADER_FFMPEG_PATH;
+		const envPath = env.YTDOWNLOADER_FFMPEG_PATH;
+		if (/ffmpeg(?:\.exe)?$/i.test(envPath)) return envPath;
+		return path.join(envPath, "ffmpeg" + (os.platform() === "win32" ? ".exe" : ""));
 	}
 
 	const dir = window.AppBinaries?.ffmpegPath;
 	if (!dir) return "";
 	const ext = os.platform() === "win32" ? ".exe" : "";
 	return path.join(dir, "ffmpeg" + ext);
+}
+
+export function ffmpegMissingMessage() {
+	return "FFmpeg was not found. Install FFmpeg or set YTDOWNLOADER_FFMPEG_PATH, then retry.";
 }
 
 /**

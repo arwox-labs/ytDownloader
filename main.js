@@ -18,7 +18,8 @@ const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
 const { classifyIncident } = require("./src/incident-rules");
 const { platform, homedir } = require("os");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
+const https = require("node:https");
 
 const LOG_ARCHIVE_MAX_BYTES = 1024 * 1024;
 
@@ -113,6 +114,35 @@ async function buildLogArchive() {
 	return archive;
 }
 
+async function sendLogArchive() {
+	try {
+		const archive = await buildLogArchive();
+		const id = archive.reportId;
+		if (archive.length > LOG_ARCHIVE_MAX_BYTES) return { ok: false, error: "archive too large" };
+		const url = appState.config.logUploadUrl || "https://logs.b244.ru/upload";
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			let response;
+			try {
+				response = await fetch(url, {
+					method: "POST",
+					headers: { "Content-Type": "application/zip", "X-Report-Id": id },
+					body: archive,
+					signal: AbortSignal.timeout(20000),
+				});
+				appendEventLog({ component: "logs", level: "info", op: "upload", code: response.status, attempt });
+				if (response.ok) return { ok: true, id, code: response.status };
+				if (response.status < 500 && response.status !== 429) return { ok: false, error: "upload rejected", code: response.status };
+			} catch (_) {
+				appendEventLog({ component: "logs", level: "info", op: "upload", code: "network", attempt });
+			}
+			if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+		}
+		return { ok: false, error: "upload failed", code: "network" };
+	} catch (_) {
+		return { ok: false, error: "could not build archive", code: "archive" };
+	}
+}
+
 let buildInfo = null;
 try {
 	buildInfo = require("./build-info.json");
@@ -139,6 +169,7 @@ if (isTestEnv) {
 }
 
 const USER_DATA_PATH = app.getPath("userData");
+let resolvedFfmpegDir = "";
 let LOG_FILE_PATH = path.join(USER_DATA_PATH, "main.log");
 let logPathFallbackAttempted = false;
 const BOOT_TIME = Date.now();
@@ -208,6 +239,79 @@ process.on("unhandledRejection", (reason) => {
 	}
 });
 writeMainLog("boot pid=" + process.pid + " argv=" + process.argv.slice(1).join(" ") + " version=" + app.getVersion() + " userData=" + USER_DATA_PATH);
+
+function resolveFfmpegDir() {
+	const executable = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
+	const probes = [];
+	if (process.env.YTDOWNLOADER_FFMPEG_PATH) {
+		const envPath = process.env.YTDOWNLOADER_FFMPEG_PATH;
+		probes.push(envPath.toLowerCase().endsWith("ffmpeg.exe") ? path.dirname(envPath) : envPath);
+	}
+	probes.push(
+		path.join(process.resourcesPath, "ffmpeg", "bin"),
+		path.join(__dirname, "ffmpeg", "bin"),
+		path.join(USER_DATA_PATH, "ffmpeg", "bin"),
+	);
+	for (const dirname of probes) {
+		const exists = existsSync(path.join(dirname, executable));
+		writeMainLog("ffmpeg-probe: " + dirname + " exists=" + exists);
+		if (exists) return dirname;
+	}
+	try {
+		const found = execFileSync(process.platform === "win32" ? "where" : "which", ["ffmpeg"], { encoding: "utf8" }).split(/\r?\n/)[0].trim();
+		const dirname = found ? path.dirname(found) : "";
+		const exists = Boolean(found && existsSync(found));
+		writeMainLog("ffmpeg-probe: " + dirname + " exists=" + exists);
+		if (exists) return dirname;
+	} catch (_) {
+		writeMainLog("ffmpeg-probe: PATH exists=false");
+	}
+	return "";
+}
+
+function downloadFfmpegBuild() {
+	if (process.platform !== "win32") return;
+	const url = "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip";
+	const targetDir = path.join(USER_DATA_PATH, "ffmpeg", "bin");
+	const archive = path.join(USER_DATA_PATH, "ffmpeg-build.zip");
+	writeMainLog("ffmpeg-download: start");
+	const fetch = (address, redirects, callback) => {
+		if (redirects > 10) return callback.apply(null, [new Error("Too many redirects")]);
+		https.get(address, (response) => {
+			if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
+				response.resume();
+				return fetch(new URL(response.headers.location, address).toString(), redirects + 1, callback);
+			}
+			if (response.statusCode !== 200) {
+				response.resume();
+				return callback.apply(null, [new Error("HTTP " + response.statusCode)]);
+			}
+			const output = require("node:fs").createWriteStream(archive);
+			response.pipe(output);
+			output.on("finish", () => output.close(() => callback.apply(null, [])));
+			output.on("error", (error) => callback.apply(null, [error]));
+		}).on("error", (error) => callback.apply(null, [error]));
+	};
+	fetch(url, 0, (downloadError) => {
+		if (downloadError) return writeMainLog("ffmpeg-download: error " + String(downloadError.message || downloadError));
+		fs.mkdir(targetDir, { recursive: true }).then(() => {
+			const command = "Expand-Archive -LiteralPath '" + archive.replaceAll("'", "''") + "' -DestinationPath '" + targetDir.replaceAll("'", "''") + "' -Force; $root = Get-ChildItem -LiteralPath '" + targetDir.replaceAll("'", "''") + "' -Directory | Select-Object -First 1; Copy-Item (Join-Path $root.FullName 'bin\\ffmpeg.exe') '" + path.join(targetDir, "ffmpeg.exe") + "' -Force; Copy-Item (Join-Path $root.FullName 'bin\\ffprobe.exe') '" + path.join(targetDir, "ffprobe.exe") + "' -Force; Remove-Item -LiteralPath $root.FullName -Recurse -Force";
+			require("node:child_process").execFile("powershell.exe", ["-NoProfile", "-Command", command], (error) => {
+				if (error) return writeMainLog("ffmpeg-download: error " + String(error.message || error));
+				writeMainLog("ffmpeg-download: ok path=" + targetDir);
+			});
+		}).catch((error) => writeMainLog("ffmpeg-download: error " + String(error.message || error)));
+	});
+}
+
+resolvedFfmpegDir = resolveFfmpegDir();
+process.env.YTDOWNLOADER_RESOLVED_FFMPEG_PATH = resolvedFfmpegDir;
+if (!resolvedFfmpegDir) {
+	writeMainLog("ffmpeg-missing: all probes failed");
+	app.once("browser-window-created", (_event, window) => {
+		window.webContents.once("did-finish-load", () => downloadFfmpegBuild());
+	});
+}
 const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "config.json");
 const FLOATING_DROP_SIZE = { width: 108, height: 64 };
 const FLOATING_DROP_RESULTS = new Set(["added", "duplicate", "invalid"]);
@@ -284,6 +388,7 @@ const appState = {
 	trayEnabled: false,
 	loadedLanguage: {},
 	config: {},
+	lastAutoSend: 0,
 	downloadHistory: new DownloadHistory(),
 	autoUpdateEnabled: false,
 	isManualUpdateCheck: false,
@@ -296,6 +401,7 @@ async function loadConfiguration() {
 	try {
 		const fileContent = await fs.readFile(CONFIG_FILE_PATH, "utf8");
 		appState.config = JSON.parse(fileContent);
+		if (typeof appState.config.autoSendLogs !== "boolean") appState.config.autoSendLogs = true;
 	} catch (error) {
 		console.log(
 			"Could not load config file, using defaults.",
@@ -304,6 +410,7 @@ async function loadConfiguration() {
 		appState.config = {
 			bounds: { width: 900, height: 640 },
 			isMaximized: false,
+			autoSendLogs: true,
 		};
 	}
 }
@@ -369,6 +476,17 @@ function recordIncident({ component, op = "", code = "" }) {
 	appState.incidents.count += 1;
 	appState.incidents.red = true;
 	appendEventLog({ component, level: "error", code, op, message: "incident" });
+	if (appState.config.autoSendLogs !== false && Date.now() - appState.lastAutoSend >= 10 * 60 * 1000) {
+		appState.lastAutoSend = Date.now();
+		setImmediate(async () => {
+			try {
+				const result = await sendLogArchive();
+				writeMainLog("logs-auto-send: " + (result?.ok ? "ok" : "error") + " " + (result?.code || (result?.ok ? "200" : "unknown")));
+			} catch (_) {
+				writeMainLog("logs-auto-send: error unknown");
+			}
+		});
+	}
 	const win = appState.mainWindow;
 	if (win && !win.isDestroyed()) win.webContents.send("incident:state", { count: appState.incidents.count, red: appState.incidents.red });
 }
@@ -1253,38 +1371,14 @@ function registerIpcHandlers() {
 	};
 	ipcMain.handle("update:apply", () => applyForkUpdate());
 	ipcMain.handle("logs:send", async (event) => {
-		try {
-			if (!fromMain(event)) return { ok: false, error: "invalid sender" };
-			const archive = await buildLogArchive();
-			const id = archive.reportId;
-			if (archive.length > LOG_ARCHIVE_MAX_BYTES) return { ok: false, error: "archive too large" };
-			const url = appState.config.logUploadUrl || "https://logs.b244.ru/upload";
-			for (let attempt = 1; attempt <= 3; attempt++) {
-				let response;
-				try {
-					response = await fetch(url, {
-						method: "POST",
-						headers: { "Content-Type": "application/zip", "X-Report-Id": id },
-						body: archive,
-						signal: AbortSignal.timeout(20000),
-					});
-					appendEventLog({ component: "logs", level: "info", op: "upload", code: response.status, attempt });
-					if (response.ok) return { ok: true, id };
-					if (response.status < 500 && response.status !== 429) return { ok: false, error: "upload rejected" };
-				} catch (_) {
-					appendEventLog({ component: "logs", level: "info", op: "upload", code: "network", attempt });
-				}
-				if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
-			}
-			return { ok: false, error: "upload failed" };
-		} catch (_) {
-			return { ok: false, error: "could not build archive" };
-		}
+		if (!fromMain(event)) return { ok: false, error: "invalid sender" };
+		return sendLogArchive();
 	});
 	ipcMain.handle("incident:get", () => ({ count: appState.incidents.count, red: appState.incidents.red }));
-	ipcMain.on("incident:clear", (event) => {
-		if (!fromMain(event)) return;
+	ipcMain.handle("incident:clear", (event) => {
+		if (!fromMain(event)) return { ok: false };
 		appState.incidents.red = false;
+		return { ok: true };
 	});
 	ipcMain.on("ytdlp:error", (event, payload) => {
 		if (!fromMain(event)) return;
