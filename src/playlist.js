@@ -1,4 +1,4 @@
-import { getId, formatTime, escapeHtml, buildCodecFilter, isAutoScrollEnabled, setAutoScrollEnabled, scrollItemIntoView, parseCustomArgs, filterPlaylistArgs } from "./utils.js";
+import { getId, formatTime, escapeHtml, buildCodecFilter, isAutoScrollEnabled, setAutoScrollEnabled, scrollItemIntoView, parseCustomArgs, filterPlaylistArgs, cleanupStaleArtifacts } from "./utils.js";
 
 const {
 	clipboard,
@@ -1049,7 +1049,7 @@ const playlistDownloader = {
 						}
 					});
 
-					proc.on("close", () => {
+					proc.on("close", async () => {
 						if (!this.selectiveState.isCancelled) {
 							if (barEl) barEl.style.width = "100%";
 							if (txtEl) txtEl.textContent = window.i18n ? window.i18n.__("fileSaved") : "Completed";
@@ -1068,11 +1068,15 @@ const playlistDownloader = {
 									filePath: this.state.downloadDir,
 								});
 							} catch (_) { }
+						} else {
+							try {
+								await cleanupStaleArtifacts(outputPath);
+							} catch { }
 						}
 						resolve();
 					});
 
-					proc.on("error", (err) => {
+					proc.on("error", async (err) => {
 						if (this.selectiveState.isCancelled) {
 							if (txtEl) txtEl.textContent = window.i18n ? window.i18n.__("cancel") : "Cancelled";
 						} else {
@@ -1081,6 +1085,9 @@ const playlistDownloader = {
 							this.selectiveState.completedCount = (this.selectiveState.completedCount || 0) + 1;
 							this.updateSelectiveOverallProgress(this.selectiveState.completedCount, totalSelected);
 						}
+						try {
+							await cleanupStaleArtifacts(outputPath);
+						} catch { }
 						resolve();
 					});
 				});

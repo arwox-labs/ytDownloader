@@ -1380,10 +1380,24 @@
                                 </div>
                             </div>
                             <div class="prefBox">
+                                <label>Непрозрачность корзины</label>
+                                <div>
+                                    <input type="range" id="fdOpacityRange" min="25" max="100" step="5" value="85">
+                                    <span id="fdOpacityValue">85%</span>
+                                </div>
+                            </div>
+                            <div class="prefBox">
                                 <label for="floatingDropScale" data-translate="floatingDropScale">Basket size</label>
                                 <div>
                                     <input type="range" id="floatingDropScale" min="0.8" max="1.6" step="0.05" value="1" disabled>
                                     <output id="floatingDropScaleValue" for="floatingDropScale">100%</output>
+                                </div>
+                            </div>
+                            <div class="prefBox">
+                                <label>Размер виджета</label>
+                                <div>
+                                    <input type="range" id="fdScaleRange" min="80" max="160" step="5" value="100">
+                                    <span id="fdScaleValue">100%</span>
                                 </div>
                             </div>
                         </section>
@@ -1885,6 +1899,7 @@
                             <h2 class="logs-title" data-translate="logs">Logs</h2>
                             <span class="logs-count-badge" id="logsCountBadge">0 entries</span>
                         </div>
+                        <div class="logs-hint">clipboard.log: %APPDATA%\ytdownloader\clipboard.log</div>
                         <div class="logs-actions">
                             <label for="logModeSelect" data-translate="logModeLabel">Log level</label>
                             <select id="logModeSelect"><option value="simple" data-translate="logModeSimple">Simple</option><option value="debug" data-translate="logModeDebug">Debug</option></select>

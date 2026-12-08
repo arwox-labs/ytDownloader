@@ -1736,6 +1736,39 @@ function initDependenciesTab() {
 }
 
 async function initFloatingDropPreferences() {
+	const opacityRange = getId("fdOpacityRange");
+	const scaleRange = getId("fdScaleRange");
+	const opacityRangeValue = getId("fdOpacityValue");
+	const scaleRangeValue = getId("fdScaleValue");
+	if (opacityRange && scaleRange && opacityRangeValue && scaleRangeValue) {
+		let rangeSettings;
+		try {
+			rangeSettings = await ipcRenderer.invoke("floating-drop:get-settings");
+			if (opacityRange.isConnected && scaleRange.isConnected && opacityRangeValue.isConnected && scaleRangeValue.isConnected) {
+				opacityRange.value = String(Math.round(rangeSettings.opacity * 100));
+				scaleRange.value = String(Math.round(rangeSettings.scale * 100));
+				opacityRangeValue.textContent = `${opacityRange.value}%`;
+				scaleRangeValue.textContent = `${scaleRange.value}%`;
+			}
+		} catch (error) {
+			console.error("Could not load floating drop slider preferences:", error);
+		}
+
+		const saveRange = async (control, valueElement, setting) => {
+			if (!rangeSettings || !control.isConnected || !valueElement.isConnected) return;
+			const value = Number(control.value);
+			valueElement.textContent = `${value}%`;
+			const settings = { ...rangeSettings, [setting]: value / 100 };
+			try {
+				rangeSettings = await ipcRenderer.invoke("floating-drop:set-settings", settings);
+			} catch (error) {
+				console.error("Could not save floating drop slider preference:", error);
+			}
+		};
+		opacityRange.addEventListener("input", () => saveRange(opacityRange, opacityRangeValue, "opacity"));
+		scaleRange.addEventListener("input", () => saveRange(scaleRange, scaleRangeValue, "scale"));
+	}
+
 	const enabled = getId("floatingDropEnabled");
 	const autoStart = getId("floatingDropAutoStart");
 	const opacity = getId("floatingDropOpacity");
