@@ -176,7 +176,13 @@ async function startCompression() {
 			const itemId = "f" + crypto.randomUUID().replace(/-/g, "");
 			currentItemId = itemId;
 
-			const outputPath = generateOutputPath(file, settings);
+			let outputPath;
+			try {
+				outputPath = generateOutputPath(file, settings);
+			} catch (error) {
+				updateProgress("error", error.message, itemId);
+				continue;
+			}
 
 			try {
 				await compressVideo(file, settings, itemId, outputPath);
@@ -277,6 +283,37 @@ function generateOutputPath(file, settings) {
 			outputDir,
 			`${parsedFile.name}_compressed${ext}`,
 		);
+	}
+
+	let outputExists = false;
+	try {
+		outputExists = existsSync(outputPath);
+	} catch {
+		outputExists = false;
+	}
+
+	if (outputExists) {
+		const parsedOutput = path.parse(outputPath);
+		// Try numbered names from _2 through _99.
+		for (let index = 2; index <= 99; index++) {
+			const candidate = path.join(
+				parsedOutput.dir,
+				`${parsedOutput.name}_${index}${parsedOutput.ext}`,
+			);
+			let candidateExists = false;
+			try {
+				candidateExists = existsSync(candidate);
+			} catch {
+				candidateExists = false;
+			}
+			if (!candidateExists) {
+				outputPath = candidate;
+				break;
+			}
+			if (index === 99) {
+				throw new Error("compression output name exhausted");
+			}
+		}
 	}
 
 	return outputPath;
