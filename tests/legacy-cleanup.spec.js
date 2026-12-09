@@ -46,15 +46,23 @@ test('rejects an absent legacy directory', () => {
 });
 
 test('generates per-target recycle-bin deletion and success logging', () => {
-	const script = powerShellCleanup({ dir: 'C:\\Users\\A\\YTDownloader', shortcuts: ['C:\\Desktop\\YTDownloader.lnk'], logPath: 'C:\\Temp\\cleanup.log' });
+	const script = powerShellCleanup({ dir: 'C:\\Users\\A\\YTDownloader', shortcuts: ['C:\\Desktop\\YTDownloader.lnk', 'C:\\Start Menu\\YTDownloader.lnk'], logPath: 'C:\\Temp\\cleanup.log' });
 	expect(script).toContain('DeleteDirectory');
 	expect(script).toContain('SendToRecycleBin');
-	expect(script).toContain('Remove-Item');
+	expect(script.match(/Remove-Item -LiteralPath/g)).toHaveLength(3);
+	expect(script).toContain("if (Test-Path -LiteralPath 'C:\\Desktop\\YTDownloader.lnk') { Remove-Item -LiteralPath 'C:\\Desktop\\YTDownloader.lnk' -Force -ErrorAction SilentlyContinue }");
 	expect(script).toContain('cleanup dir-ok');
 	expect(script).toContain('cleanup dir-failed');
 	expect(script).toContain('C:\\Temp\\cleanup.log');
-	expect(script.match(/try \{/g)).toHaveLength(3);
+	expect(script.match(/try \{/g)).toHaveLength(4);
 	expect(script).toContain("Add-Content -LiteralPath 'C:\\Temp\\cleanup.log' -Value 'cleanup ok'");
+});
+
+test('generates one shortcut fallback per shortcut', () => {
+	const script = powerShellCleanup({ dir: null, shortcuts: ['a.lnk', 'b.lnk'], logPath: 'l' });
+	expect(script.match(/Remove-Item -LiteralPath/g)).toHaveLength(2);
+	expect(script).toContain("if (Test-Path -LiteralPath 'a.lnk') { Remove-Item -LiteralPath 'a.lnk' -Force -ErrorAction SilentlyContinue }");
+	expect(script).toContain("if (Test-Path -LiteralPath 'b.lnk') { Remove-Item -LiteralPath 'b.lnk' -Force -ErrorAction SilentlyContinue }");
 });
 
 test('omits directory removal when dir is null', () => {
