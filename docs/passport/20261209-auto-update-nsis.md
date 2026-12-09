@@ -28,4 +28,20 @@
 
 Запустить portable 4.5.1, который setup не заменяет.
 
+## Добавление: пара v4.5.3 → v4.5.4
+
+Маркер проверки: `пару v4.5.3`.
+
+Размеры файлов релиза v4.5.3: `latest.json` — 250 байт, `latest.yml` — 353 байта, `YTDownloader_Portable.exe` — 102592569 байт, `YTDownloader_Setup_4.5.3.exe` — 113389613 байт.
+
+Размеры файлов релиза v4.5.4: `latest.json` — 250 байт, `latest.yml` — 353 байта, `YTDownloader_Portable.exe` — 102580495 байт, `YTDownloader_Setup_4.5.4.exe` — 113389717 байт.
+
+В `latest.yml` версии 4.5.4 указаны `url: YTDownloader_Setup_4.5.4.exe`, `sha512: E508bFzcPNcx469KdG5gWYWQ+DffoI2xRZe4dJJVtFXsJEec+eLRaAXRTAmTGah7VVgEaOKAi3Gcr8KoMiiihg==` и `size: 113389717`. Локальный sha512 скачанного файла совпал с указанным, размер файла тот же.
+
+Атомный фид отдаёт сначала `releases/tag/v4.5.4`, затем `releases/tag/v4.5.3`, поэтому portable 4.5.3 видит 4.5.4 как доступную версию.
+
+Найденный дефект: тихая установка не запускала приложение, потому что NSIS запускает его только при `isForceRun` и `Silent` (`templates/nsis/installSection.nsh`), а подпись `--force-run` есть только у electron-updater (`NsisUpdater.js`). Исправлено в UPD14, PR #90.
+
+Не проверено: сквозной прогон на Windows — запуск portable 4.5.3 и установка 4.5.4 владельцем.
+
 PASSPORT: PASS: релиз v4.5.1 публикует setup и latest.yml, метаданные совпадают с файлом, Windows-прогон остаётся непроверенным.
