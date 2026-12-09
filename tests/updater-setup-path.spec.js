@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const main = readFileSync(resolve(process.cwd(), "main.js"), "utf8");
+const releaseCheck = readFileSync(resolve(process.cwd(), "src/release-check.js"), "utf8");
 
 const sliceBetween = (source, startText, endText) => {
 	const start = source.indexOf(startText);
@@ -11,10 +12,8 @@ const sliceBetween = (source, startText, endText) => {
 };
 
 test("fork update check prefers the setup asset and records its kind", () => {
-	const checker = sliceBetween(main, "const checkForkUpdate", "ipcMain.handle(");
-
-	expect(checker).toContain("YTDownloader_Setup_${version}.exe");
-	expect(checker).toContain("kind: setupAsset ? \"setup\" : \"portable\"");
+	expect(releaseCheck).toContain("YTDownloader_Setup_${version}.exe");
+	expect(releaseCheck).toContain("kind: setupAsset ? \"setup\" : \"portable\"");
 });
 
 test("setup apply starts hidden and logs that it started", () => {

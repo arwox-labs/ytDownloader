@@ -1,0 +1,37 @@
+name: Windows smoke
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx electron-builder -w nsis --publish=never
+      - name: Run installed and portable smoke checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem release -Filter '*Setup*.exe' -File | Select-Object -First 1
+          if (-not $setup) { throw 'Setup installer not found' }
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer failed: $($install.ExitCode)" }
+          $installed = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter 'YTDownloader.exe' -File -Recurse | Select-Object -First 1
+          if (-not $installed) { throw 'Installed YTDownloader.exe not found' }
+          $report = Join-Path $env:RUNNER_TEMP 'smoke.json'
+          & $installed.FullName '--smoke' "--smoke-file=$report"
+          $installedExit = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report -Raw }
+          if ($installedExit -ne 0 -or -not (Test-Path $report)) { throw "Installed smoke failed: $installedExit" }
+          $portable = Join-Path $PWD 'release\win-unpacked\YTDownloader.exe'
+          if (-not (Test-Path $portable)) { throw 'Portable YTDownloader.exe not found' }
+          $env:PORTABLE_EXECUTABLE_FILE = $portable
+          & $portable '--smoke' "--smoke-file=$report"
+          $portableExit = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report -Raw }
+          if ($portableExit -ne 0 -or -not (Test-Path $report)) { throw "Portable smoke failed: $portableExit" }

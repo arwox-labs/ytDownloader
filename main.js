@@ -19,6 +19,7 @@ const { finished } = require("node:stream/promises");
 const path = require("path");
 const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
+const { fetchRelease } = require("./src/release-check");
 const { chooseAdoptTarget } = require("./src/adopt-decision");
 const queueStore = require("./src/queue-store");
 const { classifyIncident } = require("./src/incident-rules");
@@ -707,6 +708,7 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
+	if (process.argv.includes("--smoke")) { await require("./src/smoke-run").runSmoke({ argv: process.argv }); return; }
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
 	const electronUpdates = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
 	if (electronUpdates) {
@@ -1498,7 +1500,7 @@ function registerIpcHandlers() {
 	registerFloatingDropIpc();
 	const fromMain = (event) => appState.mainWindow && !appState.mainWindow.isDestroyed() &&
 		event.sender === appState.mainWindow.webContents && event.senderFrame === appState.mainWindow.webContents.mainFrame;
-	const updateReleaseUrl = "https://api.github.com/repos/arwox-labs/ytDownloader/releases/latest";
+	const updateReleaseUrl = "https://api.github.com/repos/arwox-labs/ytDownloader/releases?per_page=20";
 	let latestForkUpdate = null;
 	let downloadedForkUpdate = null;
 	const versionParts = (version) => String(version).split(/[.+-]/).map((part) => /^\d+$/.test(part) ? Number(part) : 0);
@@ -1512,19 +1514,10 @@ function registerIpcHandlers() {
 	};
 	const checkForkUpdate = async () => {
 		try {
-			const response = await fetch(updateReleaseUrl, {
-				headers: { Accept: "application/vnd.github+json", "User-Agent": "ytDownloader" },
-				signal: AbortSignal.timeout(15000),
-			});
-			if (!response.ok) throw new Error(`release lookup failed (${response.status})`);
-			const release = await response.json();
-			const version = String(release.tag_name || "").replace(/^v/, "");
-			const assets = release.assets || [];
-			const setupAsset = assets.find((item) => item.name === `YTDownloader_Setup_${version}.exe`) || assets.find((item) => /^YTDownloader_Setup.*\.exe$/i.test(item.name));
-			const asset = setupAsset || assets.find((item) => item.name === "YTDownloader_Portable.exe");
-			if (!version || !asset?.browser_download_url) throw new Error("update asset missing");
-			latestForkUpdate = { version, url: asset.browser_download_url, size: Number(asset.size) || 0, kind: setupAsset ? "setup" : "portable" };
-			const result = { ok: true, status: response.status, available: isNewerVersion(version, app.getVersion()), ...latestForkUpdate };
+			const result = await fetchRelease({ url: updateReleaseUrl, version: app.getVersion() });
+			if (!result.ok) throw new Error(result.error);
+			latestForkUpdate = { version: result.version, url: result.url, size: result.size, kind: result.kind };
+			result.available = isNewerVersion(result.version, app.getVersion());
 			appendEventLog({ component: "update", level: "debug", op: "check", code: result.available ? "available" : "current" });
 			return result;
 		} catch (error) {
