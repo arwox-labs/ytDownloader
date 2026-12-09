@@ -1,6 +1,7 @@
 const {
 	app,
 	BrowserWindow,
+	nativeImage,
 	dialog,
 	ipcMain,
 	shell,
@@ -706,6 +707,10 @@ if (!gotTheLock) {
 
 app.whenReady().then(async () => {
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
+	if (process.platform === "win32") {
+		app.setAppUserModelId("com.arwox.ytdownloader");
+		writeMainLog("app: user-model-id set");
+	}
 	if (adoptDesktopCopy()) return;
 	try {
 		const executableDirectory = path.dirname(process.execPath);
@@ -774,9 +779,6 @@ async function initialize() {
 	screen.on("display-removed", repositionFloatingDrop);
 	screen.on("display-metrics-changed", repositionFloatingDrop);
 
-	if (process.platform === "win32") {
-		app.setAppUserModelId("io.github.aandrew_me.ytdn");
-	}
 }
 
 function createWindow() {
@@ -792,7 +794,9 @@ function createWindow() {
 		show: isTestEnv ? true : false,
 		skipTaskbar: isTestEnv ? true : false,
 		opacity: isTestEnv ? 0 : 1,
-		icon: path.join(__dirname, process.platform === "win32" ? "resources/icon.ico" : "assets/images/icon.png"),
+		...(process.platform === "win32"
+			? { icon: path.join(__dirname, "resources/icon.ico") }
+			: { icon: path.join(__dirname, "assets/images/icon.png") }),
 		webPreferences: {
 			nodeIntegration: false,
 			contextIsolation: true,
@@ -1390,14 +1394,20 @@ function createTray() {
 
 		let iconPath;
 		if (process.platform === "win32") {
-			iconPath = path.join(__dirname, "resources/icon.ico");
+			iconPath = { icon: path.join(__dirname, "resources/icon.ico") }.icon;
 		} else if (process.platform === "darwin") {
 			iconPath = path.join(__dirname, "resources/icons/16x16.png");
 		} else {
 			iconPath = path.join(__dirname, "resources/icons/256x256.png");
 		}
 
-		appState.tray = new Tray(iconPath);
+		let image = nativeImage.createFromPath(iconPath);
+		writeMainLog(`tray: icon empty=${image.isEmpty()} path=${iconPath}`);
+		if (image.isEmpty() && process.platform === "win32") {
+			image = nativeImage.createFromPath(path.join(__dirname, "resources/icon.png"));
+			writeMainLog(`tray: icon fallback empty=${image.isEmpty()}`);
+		}
+		appState.tray = new Tray(image.isEmpty() ? iconPath : image);
 
 		const contextMenu = Menu.buildFromTemplate([
 		{
