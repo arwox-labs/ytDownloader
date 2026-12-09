@@ -24,14 +24,18 @@ jobs:
           $installed = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter 'YTDownloader.exe' -File -Recurse | Select-Object -First 1
           if (-not $installed) { throw 'Installed YTDownloader.exe not found' }
           $report = Join-Path $env:RUNNER_TEMP 'smoke.json'
-          & $installed.FullName '--smoke' "--smoke-file=$report"
-          $installedExit = $LASTEXITCODE
-          if (Test-Path $report) { Get-Content $report -Raw }
-          if ($installedExit -ne 0 -or -not (Test-Path $report)) { throw "Installed smoke failed: $installedExit" }
+          $p = Start-Process -FilePath $installed.FullName -ArgumentList '--smoke',"--smoke-file=$report" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installed smoke exit $($p.ExitCode)" }
+          if (-not (Test-Path $report)) { throw 'Installed smoke produced no report' }
+          $json = Get-Content $report -Raw | ConvertFrom-Json
+          if (-not $json.ok) { throw "Installed smoke not ok: $($json.error)" }
+          Get-Content $report -Raw
           $portable = Join-Path $PWD 'release\win-unpacked\YTDownloader.exe'
           if (-not (Test-Path $portable)) { throw 'Portable YTDownloader.exe not found' }
           $env:PORTABLE_EXECUTABLE_FILE = $portable
-          & $portable '--smoke' "--smoke-file=$report"
-          $portableExit = $LASTEXITCODE
-          if (Test-Path $report) { Get-Content $report -Raw }
-          if ($portableExit -ne 0 -or -not (Test-Path $report)) { throw "Portable smoke failed: $portableExit" }
+          $p = Start-Process -FilePath $portable -ArgumentList '--smoke',"--smoke-file=$report" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Portable smoke exit $($p.ExitCode)" }
+          if (-not (Test-Path $report)) { throw 'Portable smoke produced no report' }
+          $json = Get-Content $report -Raw | ConvertFrom-Json
+          if (-not $json.ok) { throw "Portable smoke not ok: $($json.error)" }
+          Get-Content $report -Raw

@@ -213,6 +213,48 @@ async function sendLogArchive() {
 }
 
 let buildInfo = null;
+let electronUpdates = false;
+const updateReleaseUrl = "https://api.github.com/repos/arwox-labs/ytDownloader/releases?per_page=20";
+let latestForkUpdate = null;
+let downloadedForkUpdate = null;
+const versionParts = (version) => String(version).split(/[.+-]/).map((part) => /^\d+$/.test(part) ? Number(part) : 0);
+const isNewerVersion = (candidate, current) => {
+	const left = versionParts(candidate);
+	const right = versionParts(current);
+	for (let index = 0; index < Math.max(left.length, right.length); index++) {
+		if ((left[index] || 0) !== (right[index] || 0)) return (left[index] || 0) > (right[index] || 0);
+	}
+	return false;
+};
+const checkForkUpdate = async () => {
+	try {
+		const result = await fetchRelease({ url: updateReleaseUrl, version: app.getVersion() });
+		if (!result.ok) throw new Error(result.error);
+		latestForkUpdate = { version: result.version, url: result.url, size: result.size, kind: result.kind };
+		result.available = isNewerVersion(result.version, app.getVersion());
+		appendEventLog({ component: "update", level: "debug", op: "check", code: result.available ? "available" : "current" });
+		return result;
+	} catch (error) {
+		appendEventLog({ component: "update", level: "debug", op: "check", code: "error" });
+		return { ok: false, error: error?.message || "update check failed" };
+	}
+};
+
+async function performUpdateCheck() {
+	writeMainLog("info: action: update:check start");
+	if (electronUpdates && process.platform === "win32") {
+		try {
+			const result = await autoUpdater.checkForUpdates();
+			const info = result?.updateInfo;
+			return { ok: true, status: 200, available: Boolean(info?.version && isNewerVersion(info.version, app.getVersion())), version: info?.version, kind: "electron" };
+		} catch (error) {
+			writeMainLog("update:electron state=check-error");
+		}
+	}
+	const result = await checkForkUpdate();
+	writeMainLog(`info: action: update:check ${result.ok ? "ok" : "error"} ${result.ok ? `status=${result.status} ${result.available ? "available" : "current"}` : result.error}`);
+	return result;
+}
 try {
 	buildInfo = require("./build-info.json");
 } catch (_) {
@@ -708,9 +750,8 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
-	if (process.argv.includes("--smoke")) { await require("./src/smoke-run").runSmoke({ argv: process.argv }); return; }
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
-	const electronUpdates = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
+	electronUpdates = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
 	if (electronUpdates) {
 		autoUpdater.autoDownload = false;
 		autoUpdater.autoInstallOnAppQuit = false;
@@ -790,6 +831,10 @@ async function initialize() {
 	console.log("Build:", app.getVersion(), "commit:", buildInfo?.commit || "unknown", "built:", buildInfo?.builtAt || "unknown");
 
 	registerIpcHandlers();
+	if (process.argv.includes("--smoke")) {
+		await require("./src/smoke-run").runSmoke({ argv: process.argv }, { checkUpdate: performUpdateCheck });
+		return;
+	}
 
 	createWindow();
 	writeMainLog("lifecycle: createWindow t=" + (Date.now() - BOOT_TIME));
@@ -1500,46 +1545,7 @@ function registerIpcHandlers() {
 	registerFloatingDropIpc();
 	const fromMain = (event) => appState.mainWindow && !appState.mainWindow.isDestroyed() &&
 		event.sender === appState.mainWindow.webContents && event.senderFrame === appState.mainWindow.webContents.mainFrame;
-	const updateReleaseUrl = "https://api.github.com/repos/arwox-labs/ytDownloader/releases?per_page=20";
-	let latestForkUpdate = null;
-	let downloadedForkUpdate = null;
-	const versionParts = (version) => String(version).split(/[.+-]/).map((part) => /^\d+$/.test(part) ? Number(part) : 0);
-	const isNewerVersion = (candidate, current) => {
-		const left = versionParts(candidate);
-		const right = versionParts(current);
-		for (let index = 0; index < Math.max(left.length, right.length); index++) {
-			if ((left[index] || 0) !== (right[index] || 0)) return (left[index] || 0) > (right[index] || 0);
-		}
-		return false;
-	};
-	const checkForkUpdate = async () => {
-		try {
-			const result = await fetchRelease({ url: updateReleaseUrl, version: app.getVersion() });
-			if (!result.ok) throw new Error(result.error);
-			latestForkUpdate = { version: result.version, url: result.url, size: result.size, kind: result.kind };
-			result.available = isNewerVersion(result.version, app.getVersion());
-			appendEventLog({ component: "update", level: "debug", op: "check", code: result.available ? "available" : "current" });
-			return result;
-		} catch (error) {
-			appendEventLog({ component: "update", level: "debug", op: "check", code: "error" });
-			return { ok: false, error: error?.message || "update check failed" };
-		}
-	};
-	ipcMain.handle("update:check", async () => {
-		writeMainLog("info: action: update:check start");
-		if (electronUpdates && process.platform === "win32") {
-			try {
-				const result = await autoUpdater.checkForUpdates();
-				const info = result?.updateInfo;
-				return { ok: true, status: 200, available: Boolean(info?.version && isNewerVersion(info.version, app.getVersion())), version: info?.version, kind: "electron" };
-			} catch (error) {
-				writeMainLog("update:electron state=check-error");
-			}
-		}
-		const result = await checkForkUpdate();
-		writeMainLog(`info: action: update:check ${result.ok ? "ok" : "error"} ${result.ok ? `status=${result.status} ${result.available ? "available" : "current"}` : result.error}`);
-		return result;
-	});
+	ipcMain.handle("update:check", () => performUpdateCheck());
 	ipcMain.handle("update:download", async (event) => {
 		writeMainLog("info: action: update:download start");
 		let destination;

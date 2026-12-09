@@ -21,6 +21,13 @@ async function runSmoke({ argv }, dependencies = {}) {
 	};
 
 	try {
+		if (dependencies.checkUpdate) {
+			try {
+				report.checkUpdate = await dependencies.checkUpdate();
+			} catch (error) {
+				report.checkError = error.message;
+			}
+		}
 		report.update = await fetchRelease({ url: UPDATE_URL, version: smokeApp.getVersion() });
 		report.ok = Boolean(report.update && report.update.ok);
 	} catch (error) {
