@@ -18,6 +18,7 @@ const { finished } = require("node:stream/promises");
 const path = require("path");
 const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
+const { chooseAdoptTarget } = require("./src/adopt-decision");
 const queueStore = require("./src/queue-store");
 const { classifyIncident } = require("./src/incident-rules");
 const { platform, homedir } = require("os");
@@ -26,6 +27,7 @@ const https = require("node:https");
 
 const LOG_ARCHIVE_MAX_BYTES = 1024 * 1024;
 const installPathFile = path.join(app.getPath("userData"), "install-path.txt");
+const realExecutable = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 
 function adoptDesktopCopy() {
 	try {
@@ -33,20 +35,29 @@ function adoptDesktopCopy() {
 			writeMainLog("adopt: skip not-packaged");
 			return false;
 		}
-		if (existsSync(installPathFile)) {
-			writeMainLog("adopt: skip install-path-known");
+		let desktopFiles;
+		try {
+			desktopFiles = require("fs").readdirSync(app.getPath("desktop"));
+		} catch (error) {
+			writeMainLog("adopt: error " + (error?.message || String(error)));
 			return false;
 		}
-		const target = path.join(app.getPath("desktop"), path.basename(process.execPath));
-		if (target === process.execPath) {
-			writeMainLog("adopt: skip same-path target=" + target);
+		let storedPath = null;
+		try { storedPath = readFileSync(installPathFile, "utf8").trim() || null; } catch (_) {}
+		const plan = chooseAdoptTarget({ currentExe: realExecutable(), desktopPath: app.getPath("desktop"), desktopFiles, storedPath });
+		writeMainLog(`adopt: plan action=${plan.action} reason=${plan.reason || ""} target=${plan.target || ""} files=${desktopFiles.length}`);
+		if (plan.action !== "copy") return false;
+		const target = plan.target;
+		try {
+			copyFileSync(realExecutable(), target);
+		} catch (_) {
+			try { writeFileSync(target + ".new", readFileSync(realExecutable())); } catch (error) {
+				writeMainLog("adopt: error " + (error?.message || String(error)));
+				return false;
+			}
+			writeMainLog("adopt: busy target=" + target);
 			return false;
 		}
-		if (!existsSync(target)) {
-			writeMainLog("adopt: skip target-missing target=" + target);
-			return false;
-		}
-		copyFileSync(process.execPath, target);
 		writeFileSync(installPathFile, target);
 		const child = spawn(target, [], { detached: true, stdio: "ignore" });
 		child.unref();
@@ -1561,7 +1572,13 @@ function registerIpcHandlers() {
 			writeMainLog("info: action: update:apply error no downloaded update");
 			return { ok: false, error: "no downloaded update" };
 		}
-		const target = process.execPath;
+		let desktopFiles = [];
+		try { desktopFiles = require("fs").readdirSync(app.getPath("desktop")); } catch (_) {}
+		let storedPath = null;
+		try { storedPath = readFileSync(installPathFile, "utf8").trim() || null; } catch (_) {}
+		const plan = chooseAdoptTarget({ currentExe: realExecutable(), desktopPath: app.getPath("desktop"), desktopFiles, storedPath });
+		const target = plan.action === "copy" ? plan.target : realExecutable();
+		writeMainLog(`info: action: update:apply target=${target} source=${downloadedForkUpdate}`);
 		const old = `${target}.old`;
 		try {
 			const probe = path.join(path.dirname(target), ".write-probe");
