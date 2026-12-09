@@ -174,7 +174,7 @@ const updateReleaseUrl = "https://api.github.com/repos/arwox-labs/ytDownloader/r
 let latestForkUpdate = null;
 let downloadedForkUpdate = null;
 
-async function applyInPlaceUpdate({ target, sourcePath }, event) {
+async function applyInPlaceUpdate({ target, sourcePath, expectedSize }, event) {
 	if (!target) {
 		writeMainLog("update:inplace state=unsupported-install");
 		return { ok: false, error: "unsupported-install" };
@@ -188,7 +188,7 @@ async function applyInPlaceUpdate({ target, sourcePath }, event) {
 		writeMainLog("update:inplace state=staged");
 		const script = path.join(app.getPath("temp"), `ytdownloader-update-${Date.now()}.ps1`);
 		const backup = `${target}.old-${Date.now()}`;
-		writeFileSync(script, buildHelperScript({ target, staged, backup, size: stagedBytes.length, logPath: path.join(path.dirname(target), "ytdownloader-update.log"), waitPid: process.ppid, timeoutSec: 60 }), "utf8");
+		writeFileSync(script, buildHelperScript({ target, staged, backup, size: Number(expectedSize) > 0 ? Number(expectedSize) : stagedBytes.length, logPath: path.join(path.dirname(target), "ytdownloader-update.log"), waitPid: process.ppid, timeoutSec: 60 }), "utf8");
 		event?.sender.send("update:state", { state: "installing" });
 		const helper = spawn("cmd.exe", ["/c", "start", "", "/b", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
 		helper.unref();
@@ -737,8 +737,9 @@ app.whenReady().then(async () => {
 		} else {
 			const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 			const payload = (process.argv.find(a => a.startsWith("--update-from=")) || "").slice("--update-from=".length);
+			const sizeArg = Number(((process.argv.find(a => a.startsWith("--update-size=")) || "").slice("--update-size=".length)) || 0);
 			writeMainLog(`update:inplace state=ci-start target=${target} payload=${payload}`);
-			const result = await applyInPlaceUpdate({ target, sourcePath: payload });
+			const result = await applyInPlaceUpdate({ target, sourcePath: payload, expectedSize: sizeArg });
 			if (!result.ok) {
 				writeMainLog(`replace error=${result.error || "unknown"}`);
 				app.exit(2);
