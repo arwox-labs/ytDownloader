@@ -44,6 +44,7 @@ test("desktop copy is adopted on first run", () => {
 	expect(main).toContain("install-path.txt");
 	expect(main).toContain("adoptDesktopCopy");
 	expect(main).toContain("adopt: ok target=");
-	expect(main).toContain('path.join(app.getPath("desktop")');
-	expect(main).toMatch(/app\.whenReady\(\)\.then\(async \(\) => \{[\s\S]{0,200}adoptDesktopCopy\(\)/);
+	expect(main).toContain('desktopPath: app.getPath("desktop")');
+	const ready = main.slice(main.indexOf("app.whenReady().then(async () => {"), main.indexOf("await initialize();"));
+	expect(ready).toContain("adoptDesktopCopy()");
 });

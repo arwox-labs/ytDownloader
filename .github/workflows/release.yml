@@ -25,6 +25,8 @@ jobs:
         run: node -e "const fs=require('fs');const p=require('./package.json');p.version=process.env.TAG.replace(/^v/,'');fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
       - name: Build portable release
         run: npm run portable
+      - name: Build setup release
+        run: npm run setup
       - name: Publish GitHub Release
         shell: bash
         env:
@@ -32,9 +34,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release/YTDownloader_Portable.exe release/latest.json --clobber
+            gh release upload "$TAG" release/YTDownloader_Portable.exe release/latest.json release/YTDownloader_Setup_*.exe release/latest.yml --clobber
           else
-            gh release create "$TAG" release/YTDownloader_Portable.exe release/latest.json --draft=false --title "$TAG"
+            gh release create "$TAG" release/YTDownloader_Portable.exe release/latest.json release/YTDownloader_Setup_*.exe release/latest.yml --draft=false --title "$TAG"
           fi
       - name: Prune old releases
         env:
