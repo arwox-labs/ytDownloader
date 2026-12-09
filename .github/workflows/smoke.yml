@@ -53,10 +53,15 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
-      - name: Build version 1.0.0
-        run: npx electron-builder -w portable --publish=never -c.extraMetadata.version=1.0.0 -c.directories.output=rel-a
-      - name: Build version 1.0.1
-        run: npx electron-builder -w portable --publish=never -c.extraMetadata.version=1.0.1 -c.directories.output=rel-b
+      - name: Build 1.0.0 and 1.0.1
+        shell: bash
+        run: |
+          npx electron-builder -w portable --publish=never -c.extraMetadata.version=1.0.0
+          mkdir -p rel-a
+          mv release/YTDownloader_Portable.exe rel-a/A.exe
+          npx electron-builder -w portable --publish=never -c.extraMetadata.version=1.0.1
+          mkdir -p rel-b
+          cp release/YTDownloader_Portable.exe rel-b/B.exe
       - name: Run the in-place experiment
         shell: pwsh
         run: |
@@ -66,8 +71,8 @@ jobs:
           $target = Join-Path $targetDir 'YTDownloader.exe'
           $payload = Join-Path $env:RUNNER_TEMP 'vB.exe'
           $log = Join-Path $env:TEMP 'ytdownloader-update.log'
-          Copy-Item 'rel-a\YTDownloader_Portable.exe' $target -Force
-          Copy-Item 'rel-b\YTDownloader_Portable.exe' $payload -Force
+          Copy-Item 'rel-a\A.exe' $target -Force
+          Copy-Item 'rel-b\B.exe' $payload -Force
           $hashA = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
           $hashB = (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
           $shell = New-Object -ComObject Shell.Application
@@ -99,7 +104,7 @@ jobs:
           if ($smoke.ExitCode -ne 0) { throw "Updated smoke exit $($smoke.ExitCode)" }
           $json = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
           if ($json.version -ne '1.0.1') { throw "Expected version 1.0.1, got $($json.version)" }
-          Copy-Item 'rel-a\YTDownloader_Portable.exe' $target -Force
+          Copy-Item 'rel-a\A.exe' $target -Force
           $bad = Join-Path $env:RUNNER_TEMP 'bad.exe'
           [System.IO.File]::WriteAllBytes($bad, [byte[]]@())
           $p = Start-Process -FilePath $target -ArgumentList '--update-now',"--update-from=$bad" -PassThru
