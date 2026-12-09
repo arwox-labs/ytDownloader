@@ -234,7 +234,7 @@ async function performUpdateCheck() {
 	if (!metadata.ok) return metadata;
 	latestForkUpdate = { ...metadata, kind: "portable", available: isNewerVersion(metadata.version, app.getVersion()) };
 	writeMainLog(`update:resolve state=ok version=${metadata.version} asset=${metadata.asset} size=${metadata.size}`);
-	return { ok: true, status: 200, available: latestForkUpdate.available, version: metadata.version, url: metadata.url, size: metadata.size, kind: "portable" };
+	return { ok: true, status: 200, available: latestForkUpdate.available, version: metadata.version, url: metadata.url, size: metadata.size, sha512: metadata.sha512, kind: "portable" };
 }
 try {
 	buildInfo = require("./build-info.json");
