@@ -16,14 +16,14 @@ test("update download streams with progress", () => {
 	expect(handler).not.toContain("arrayBuffer()");
 });
 
-test("apply helper is hidden and logged to temp", () => {
+test("apply stages the new file and starts a detached helper", () => {
 	const main = read("main.js");
 
-	expect(main).toContain("windowsHide: true");
-	expect(main).toMatch(/-WindowStyle Hidden|WindowStyle/);
-	expect(main).toContain("ytdownloader-update.log");
-	expect(main).toContain("Move-Item");
-	expect(main).not.toContain("timeout /t 3");
+	expect(main).toContain("update:inplace state=staged");
+	expect(main).toContain("helper-started");
+	expect(main).toContain("powershell");
+	expect(main).toContain("-NoProfile");
+	expect(main).not.toContain("YTDownloader_Setup");
 });
 
 test("progress bar is wired", () => {
@@ -38,13 +38,10 @@ test("progress bar is wired", () => {
 	expect(html).toContain("update-progress");
 });
 
-test("desktop copy is adopted on first run", () => {
+test("no desktop adoption and no install path file", () => {
 	const main = read("main.js");
 
-	expect(main).toContain("install-path.txt");
-	expect(main).toContain("adoptDesktopCopy");
-	expect(main).toContain("adopt: ok target=");
-	expect(main).toContain('desktopPath: app.getPath("desktop")');
-	const ready = main.slice(main.indexOf("app.whenReady().then(async () => {"), main.indexOf("await initialize();"));
-	expect(ready).toContain("adoptDesktopCopy()");
+	expect(main).not.toContain("adoptDesktopCopy");
+	expect(main).not.toContain("install-path.txt");
+	expect(main).not.toContain("adopt: ok target=");
 });
