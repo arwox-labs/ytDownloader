@@ -104,15 +104,18 @@ jobs:
           if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hashB) { throw "Updated target hash mismatch. Log: $logText" }
           if ($logText -notmatch 'replace ok') { throw 'Update log has no replace ok' }
           if ($shell.NameSpace(10).Items().Count -ne ($before + 1)) { throw 'Recycle Bin count did not increase by 1' }
-          if ((Get-ChildItem -LiteralPath $desktop -Force).Count -ne $desktopBefore) { throw 'Desktop item count changed' }
-          if ((Get-ChildItem -LiteralPath $startMenu -Force -Recurse).Count -ne $startMenuBefore) { throw 'Start-menu item count changed' }
           if (Get-ChildItem -LiteralPath $targetDir -Filter '*.new' -File) { throw 'Staged .new file remains' }
           if (Get-ChildItem -LiteralPath $targetDir -Filter '*.old-*' -File) { throw 'Backup .old-* file remains' }
           if (Get-ChildItem -LiteralPath $env:TEMP -Filter 'ytdownloader-inplace-*.ps1' -File) { throw 'In-place helper script remains in TEMP' }
+          $legacyDir = "$env:LOCALAPPDATA\Programs\YTDownloader"
+          $legacyLnk = "$env:USERPROFILE\Desktop\YTDownloader.lnk"
           $waitUntil = (Get-Date).AddSeconds(60)
-          while ((Get-Date) -lt $waitUntil -and (Test-Path "$env:LOCALAPPDATA\Programs\YTDownloader")) { Start-Sleep -Milliseconds 500 }
-          if (Test-Path "$env:LOCALAPPDATA\Programs\YTDownloader") { throw 'Legacy install directory remains' }
-          if (Test-Path "$env:USERPROFILE\Desktop\YTDownloader.lnk") { throw 'Legacy desktop shortcut remains' }
+          while ((Get-Date) -lt $waitUntil -and ((Test-Path $legacyDir) -or (Test-Path $legacyLnk))) { Start-Sleep -Milliseconds 500 }
+          Write-Host 'CLEANUP_LOG:'; $cleanupLog = Join-Path $env:APPDATA 'ytdownloader\cleanup.log'; if (Test-Path $cleanupLog) { Get-Content -LiteralPath $cleanupLog -Tail 10 }
+          if (Test-Path $legacyDir) { throw "Legacy install directory remains: $(Get-ChildItem -LiteralPath $legacyDir -Force | ForEach-Object { $_.Name })" }
+          if (Test-Path $legacyLnk) { throw 'Legacy desktop shortcut remains' }
+          if ((Get-ChildItem -LiteralPath $desktop -Force).Count -ne $desktopBefore) { throw 'Desktop item count changed' }
+          if ((Get-ChildItem -LiteralPath $startMenu -Force -Recurse).Count -ne $startMenuBefore) { throw 'Start-menu item count changed' }
           if (Get-ChildItem -LiteralPath $env:TEMP -Filter 'ytdownloader-cleanup-*.ps1' -File) { throw 'Cleanup script remains in TEMP' }
           Get-Process -Name 'YTDownloader' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill(); $_.WaitForExit(10000) | Out-Null } catch {} }
           Start-Sleep -Seconds 2
