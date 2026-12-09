@@ -63,6 +63,8 @@ test('helper script replaces staged target in order and recycles backup', () => 
 	const script = buildHelperScript({ target: 'C:\\app\\app.exe', staged: 'C:\\app\\app.new', backup: 'C:\\app\\app.old-1', size: 123, logPath: 'C:\\app\\update.log', waitPid: 123, timeoutSec: 30 });
 	expect(script).toContain("[System.IO.File]::Replace('C:\\app\\app.new', 'C:\\app\\app.exe', 'C:\\app\\app.old-1')");
 	expect(script).toContain('SendToRecycleBin');
+	expect(script).toContain('Microsoft.VisualBasic.FileIO.RecycleOption');
+	expect(script).not.toContain('System.IO.FileIO');
 	expect(script).toContain('.Length');
 	expect(script).not.toContain('Get-FileHash');
 });
