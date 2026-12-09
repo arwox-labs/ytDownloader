@@ -90,7 +90,13 @@ jobs:
             if ($currentHash -eq $hashB -or $logText -match 'replace error') { break }
             Start-Sleep -Seconds 1
           }
-          $logText = Get-Content -LiteralPath $log -Raw
+          $logText = if (Test-Path $log) { Get-Content -LiteralPath $log -Raw } else { '' }
+          Write-Host "TARGET=$target"; Write-Host "HASH_TARGET=$((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash)"; Write-Host "HASH_B=$hashB"
+          if (Test-Path $log) { Write-Host 'UPDATE_LOG:'; Get-Content -LiteralPath $log -Tail 20 }
+          $appLog = Join-Path $env:APPDATA 'ytdownloader\main.log'
+          if (Test-Path $appLog) { Write-Host 'APP_LOG:'; Get-Content -LiteralPath $appLog -Tail 40 }
+          Write-Host 'TEMP_MATCH:'
+          Get-ChildItem $env:TEMP -Filter 'ytdownloader*' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 20 FullName | ForEach-Object { Write-Host $_.FullName }
           if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hashB) { throw "Updated target hash mismatch. Log: $logText" }
           if ($logText -notmatch 'replace ok') { throw 'Update log has no replace ok' }
           if ($shell.NameSpace(10).Items().Count -ne ($before + 1)) { throw 'Recycle Bin count did not increase by 1' }
@@ -111,7 +117,7 @@ jobs:
           $deadline = (Get-Date).AddSeconds(180)
           do {
             Start-Sleep -Seconds 1
-            $logText = Get-Content -LiteralPath $log -Raw
+            $logText = if (Test-Path $log) { Get-Content -LiteralPath $log -Raw } else { '' }
           } while ((Get-Date) -lt $deadline -and $logText -notmatch 'replace error=hash')
           if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hashA) { throw 'Rollback did not restore version A' }
           if ($logText -notmatch 'replace error=hash') { throw 'Rollback hash error was not logged' }
