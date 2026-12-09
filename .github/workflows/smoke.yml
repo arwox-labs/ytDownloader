@@ -106,9 +106,14 @@ jobs:
           if (Get-ChildItem -LiteralPath $targetDir -Filter '*.new' -File) { throw 'Staged .new file remains' }
           if (Get-ChildItem -LiteralPath $targetDir -Filter '*.old-*' -File) { throw 'Backup .old-* file remains' }
           if (Get-ChildItem -LiteralPath $env:TEMP -Filter 'ytdownloader-inplace-*.ps1' -File) { throw 'In-place helper script remains in TEMP' }
+          Get-Process -Name 'YTDownloader' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill(); $_.WaitForExit(10000) | Out-Null } catch {} }
+          Start-Sleep -Seconds 2
+          Write-Host 'PROC_AFTER_KILL:'
+          Get-Process -Name 'YTDownloader' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Id }
           $report = Join-Path $env:RUNNER_TEMP 'v.json'
           $smoke = Start-Process -FilePath $target -ArgumentList '--smoke',"--smoke-file=$report" -Wait -PassThru
           if ($smoke.ExitCode -ne 0) { throw "Updated smoke exit $($smoke.ExitCode)" }
+          if (-not (Test-Path $report)) { throw "Smoke report missing: $report" }
           $json = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
           if ($json.version -ne '1.0.1') { throw "Expected version 1.0.1, got $($json.version)" }
           Copy-Item 'rel-a\A.exe' $target -Force
