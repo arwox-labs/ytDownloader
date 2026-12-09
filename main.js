@@ -188,7 +188,7 @@ async function applyInPlaceUpdate({ target, sourcePath }, event) {
 		writeMainLog("update:inplace state=staged");
 		const script = path.join(app.getPath("temp"), `ytdownloader-update-${Date.now()}.ps1`);
 		const backup = `${target}.old-${Date.now()}`;
-		writeFileSync(script, buildHelperScript({ target, staged, backup, sha256, logPath: path.join(path.dirname(target), "ytdownloader-update.log"), waitPid: process.ppid, timeoutSec: 60 }), "utf8");
+		writeFileSync(script, buildHelperScript({ target, staged, backup, size: stagedBytes.length, logPath: path.join(path.dirname(target), "ytdownloader-update.log"), waitPid: process.ppid, timeoutSec: 60 }), "utf8");
 		event?.sender.send("update:state", { state: "installing" });
 		const helper = spawn("cmd.exe", ["/c", "start", "", "/b", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
 		helper.unref();
