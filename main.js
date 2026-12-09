@@ -21,6 +21,7 @@ const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
 const { fetchRelease } = require("./src/release-check");
 const { fetchLatestJson, verifyAsset, sha256Hex, buildHelperScript, recoverPlan } = require("./src/inplace-update");
+const { collectLegacyTargets, powerShellCleanup } = require("./src/legacy-cleanup");
 const queueStore = require("./src/queue-store");
 const { classifyIncident } = require("./src/incident-rules");
 const { platform, homedir } = require("os");
@@ -320,6 +321,29 @@ function writeMainLog(line) {
 		} catch (_) {
 			// Startup logging must not interrupt the app.
 		}
+	}
+}
+
+async function cleanupLegacyInstall() {
+	try {
+		const { dir, shortcuts } = collectLegacyTargets({
+			platform: process.platform,
+			localAppData: process.env.LOCALAPPDATA,
+			portableFile: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+			desktopDir: path.join(app.getPath("desktop")),
+			startMenuDir: path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs"),
+			exists: (p) => existsSync(p),
+		});
+		if (dir || shortcuts.length) {
+			const script = path.join(app.getPath("temp"), `ytdownloader-cleanup-${Date.now()}.ps1`);
+			writeFileSync(script, powerShellCleanup({ dir, shortcuts, logPath: path.join(app.getPath("userData"), "cleanup.log") }), "utf8");
+			const helper = spawn("cmd.exe", ["/c", "start", "", "/b", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
+			helper.unref();
+			writeMainLog(`cleanup state=start dir=${dir || "none"} links=${shortcuts.length}`);
+			helper.on("error", (error) => writeMainLog(`cleanup state=error ${error?.message || "unknown"}`));
+		}
+	} catch (error) {
+		writeMainLog(`cleanup state=error ${error?.message || "unknown"}`);
 	}
 }
 process.on("uncaughtException", (error) => {
@@ -731,6 +755,19 @@ if (!gotTheLock) {
 
 app.whenReady().then(async () => {
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
+	const recoveryTarget = process.env.PORTABLE_EXECUTABLE_FILE || "";
+	if (recoveryTarget) {
+		const recoveryDir = path.dirname(recoveryTarget);
+		const plan = recoverPlan({ target: recoveryTarget, files: (await fs.readdir(recoveryDir)).map((name) => path.join(recoveryDir, name)) });
+		if (plan.action === "restore-backup") await fs.rename(plan.backup, recoveryTarget);
+		if (plan.action === "recycle-backup") await fs.unlink(plan.backup);
+		if (plan.action !== "none") writeMainLog(`recover state=${plan.action}`);
+	}
+	try {
+		await cleanupLegacyInstall();
+	} catch (error) {
+		writeMainLog(`cleanup state=error ${error?.message || "unknown"}`);
+	}
 	if (process.argv.includes("--update-now")) {
 		if (process.env.YTDOWNLOADER_TEST !== "1") {
 			writeMainLog("update:inplace state=hook-rejected");
@@ -746,14 +783,6 @@ app.whenReady().then(async () => {
 			}
 			return;
 		}
-	}
-	const recoveryTarget = process.env.PORTABLE_EXECUTABLE_FILE || "";
-	if (recoveryTarget) {
-		const recoveryDir = path.dirname(recoveryTarget);
-		const plan = recoverPlan({ target: recoveryTarget, files: (await fs.readdir(recoveryDir)).map((name) => path.join(recoveryDir, name)) });
-		if (plan.action === "restore-backup") await fs.rename(plan.backup, recoveryTarget);
-		if (plan.action === "recycle-backup") await fs.unlink(plan.backup);
-		if (plan.action !== "none") writeMainLog(`recover state=${plan.action}`);
 	}
 	if (process.platform === "win32") {
 		app.setAppUserModelId("com.arwox.ytdownloader");
