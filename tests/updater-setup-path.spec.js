@@ -21,6 +21,8 @@ test("setup apply starts hidden and logs that it started", () => {
 	const apply = sliceBetween(main, "const applyForkUpdate", "ipcMain.handle(");
 
 	expect(apply).toContain("\"/S\"");
+	expect(apply).toContain("\"--force-run\"");
+	expect(apply).toContain("\"--updated\"");
 	expect(apply).toContain("detached: true");
 	expect(apply).toContain("windowsHide: true");
 	expect(apply).toContain("update:apply setup=started");

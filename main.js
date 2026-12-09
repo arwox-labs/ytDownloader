@@ -1617,8 +1617,8 @@ function registerIpcHandlers() {
 		}
 		if (latestForkUpdate.kind === "setup" || /^YTDownloader_Setup.*\.exe/i.test(path.basename(downloadedForkUpdate))) {
 			if (process.platform === "win32") {
-				spawn(downloadedForkUpdate, ["/S"], { detached: true, windowsHide: true, stdio: "ignore" });
-				writeMainLog(`info: action: update:apply setup=started path=${downloadedForkUpdate}`);
+				spawn(downloadedForkUpdate, ["--updated", "/S", "--force-run"], { detached: true, windowsHide: true, stdio: "ignore" });
+				writeMainLog(`info: action: update:apply setup=started args=--updated,/S,--force-run path=${downloadedForkUpdate}`);
 				event?.sender.send("update:state", { state: "installing" });
 				setTimeout(() => app.quit(), 1000);
 				return { ok: true };
