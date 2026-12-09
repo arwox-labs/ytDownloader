@@ -4,7 +4,9 @@ This is the arwox-labs build of ytDownloader in this public repository.
 
 ## Get the app
 
-There are no published releases, so there is nothing to download yet. To build the Windows portable app, install Node.js 20 or newer, Git, and npm, then run `npm run refresh`. The output is `release/YTDownloader_Portable.exe`. See the [user guide](docs/USER-GUIDE.md).
+Windows portable `YTDownloader_Portable.exe` and installer `YTDownloader_Setup_<version>.exe` are published in [Releases](https://github.com/arwox-labs/ytDownloader/releases/latest). The installed build updates itself from this repository's releases only.
+
+To build the app, install Node.js 20 or newer, Git, and npm, then run `npm run refresh`. The output is `release/YTDownloader_Portable.exe`. See the [user guide](docs/USER-GUIDE.md).
 
 To get the source, run:
 
@@ -32,10 +34,4 @@ npm run refresh
 
 This repository is a fork of [aandrew-me/ytDownloader](https://github.com/aandrew-me/ytDownloader) and is licensed under GPL-3.0.
 
-Flathub, Snap, WinGet, Scoop, and Microsoft Store packages belong to the upstream author's build, not this build.
-
-## Want ready-made builds?
-
-There are no releases yet; build the app with `npm run refresh`.
-If you want ready-made installers for Windows, macOS, or Linux, open an issue and name your platform.
-When enough people ask, we will start publishing releases for each platform instead of building them by hand.
+Updates shipped by this build are taken only from `arwox-labs/ytDownloader` releases; the upstream author's site, repository, and store packages are not used as an update source.
