@@ -15,6 +15,7 @@
 		"debug": "electron --inspect=5858 .",
 		"windows": "electron-builder -w",
 		"portable": "node scripts/build-portable.js",
+		"setup": "electron-builder -w nsis --publish=never",
 		"portable:dir": "electron-builder -w --dir",
 		"refresh": "git fetch origin && git checkout -f -B work origin/main && npm install --no-audit --no-fund && node scripts/build-portable.js",
 		"appx-test": "powershell -ExecutionPolicy Bypass -File ./test-appx.ps1",
@@ -45,6 +46,14 @@
 		"typescript": "^5.3.3"
 	},
 	"build": {
+		"publish": [
+			{
+				"provider": "github",
+				"owner": "arwox-labs",
+				"repo": "ytDownloader",
+				"releaseType": "release"
+			}
+		],
 		"productName": "YTDownloader",
 		"appId": "io.github.aandrew_me.ytdn",
 		"copyright": "Copyright © Andrew",
@@ -137,6 +146,7 @@
 			"artifactName": "${productName}_Portable.${ext}"
 		},
 		"nsis": {
+			"artifactName": "YTDownloader_Setup_${version}.${ext}",
 			"allowToChangeInstallationDirectory": true,
 			"oneClick": false,
 			"deleteAppDataOnUninstall": true,

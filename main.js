@@ -25,6 +25,7 @@ const { classifyIncident } = require("./src/incident-rules");
 const { platform, homedir } = require("os");
 const { spawn, execFileSync } = require("node:child_process");
 const https = require("node:https");
+const { autoUpdater } = require("electron-updater");
 
 const LOG_ARCHIVE_MAX_BYTES = 1024 * 1024;
 const installPathFile = path.join(app.getPath("userData"), "install-path.txt");
@@ -707,6 +708,21 @@ if (!gotTheLock) {
 
 app.whenReady().then(async () => {
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
+	const electronUpdates = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
+	if (electronUpdates) {
+		autoUpdater.autoDownload = false;
+		autoUpdater.autoInstallOnAppQuit = false;
+		writeMainLog("update:electron state=init");
+		const logElectronUpdate = (state, details = {}) => {
+			const suffix = Object.entries(details).map(([key, value]) => `${key}=${value}`).join(" ");
+			writeMainLog(`update:electron state=${state}${suffix ? ` ${suffix}` : ""}`);
+			appendEventLog({ component: "update", level: "info", op: "electron", code: state });
+		};
+		autoUpdater.on("error", (error) => logElectronUpdate("error", { message: error?.message || String(error) }));
+		autoUpdater.on("update-available", (info) => logElectronUpdate("update-available", { version: info?.version || "" }));
+		autoUpdater.on("download-progress", (progress) => logElectronUpdate("download-progress", { percent: progress?.percent ?? "" }));
+		autoUpdater.on("update-downloaded", (info) => logElectronUpdate("update-downloaded", { version: info?.version || "" }));
+	}
 	if (process.platform === "win32") {
 		app.setAppUserModelId("com.arwox.ytdownloader");
 		writeMainLog("app: user-model-id set");
@@ -1503,9 +1519,11 @@ function registerIpcHandlers() {
 			if (!response.ok) throw new Error(`release lookup failed (${response.status})`);
 			const release = await response.json();
 			const version = String(release.tag_name || "").replace(/^v/, "");
-			const asset = (release.assets || []).find((item) => item.name === "YTDownloader_Portable.exe");
-			if (!version || !asset?.browser_download_url) throw new Error("portable asset missing");
-			latestForkUpdate = { version, url: asset.browser_download_url, size: Number(asset.size) || 0 };
+			const assets = release.assets || [];
+			const setupAsset = assets.find((item) => item.name === `YTDownloader_Setup_${version}.exe`) || assets.find((item) => /^YTDownloader_Setup.*\.exe$/i.test(item.name));
+			const asset = setupAsset || assets.find((item) => item.name === "YTDownloader_Portable.exe");
+			if (!version || !asset?.browser_download_url) throw new Error("update asset missing");
+			latestForkUpdate = { version, url: asset.browser_download_url, size: Number(asset.size) || 0, kind: setupAsset ? "setup" : "portable" };
 			const result = { ok: true, status: response.status, available: isNewerVersion(version, app.getVersion()), ...latestForkUpdate };
 			appendEventLog({ component: "update", level: "debug", op: "check", code: result.available ? "available" : "current" });
 			return result;
@@ -1516,6 +1534,15 @@ function registerIpcHandlers() {
 	};
 	ipcMain.handle("update:check", async () => {
 		writeMainLog("info: action: update:check start");
+		if (electronUpdates && process.platform === "win32") {
+			try {
+				const result = await autoUpdater.checkForUpdates();
+				const info = result?.updateInfo;
+				return { ok: true, status: 200, available: Boolean(info?.version && isNewerVersion(info.version, app.getVersion())), version: info?.version, kind: "electron" };
+			} catch (error) {
+				writeMainLog("update:electron state=check-error");
+			}
+		}
 		const result = await checkForkUpdate();
 		writeMainLog(`info: action: update:check ${result.ok ? "ok" : "error"} ${result.ok ? `status=${result.status} ${result.available ? "available" : "current"}` : result.error}`);
 		return result;
@@ -1570,17 +1597,38 @@ function registerIpcHandlers() {
 			return { ok: false, error: error?.message || "update download failed" };
 		}
 	});
-	const applyForkUpdate = (event) => {
+	const applyForkUpdate = async (event) => {
 		writeMainLog("info: action: update:apply start");
-		if (process.platform !== "win32") {
-			appendEventLog({ component: "update", level: "debug", op: "apply", code: "unsupported" });
-			writeMainLog("info: action: update:apply error unsupported platform");
-			return { ok: false, error: "unsupported platform" };
+		if (electronUpdates && process.platform === "win32") {
+			try {
+				await autoUpdater.downloadUpdate();
+				writeMainLog("update:electron state=downloaded");
+				event?.sender.send("update:state", { state: "installing" });
+				setTimeout(() => autoUpdater.quitAndInstall(false, true), 500);
+				return { ok: true };
+			} catch (error) {
+				writeMainLog("update:electron state=install-error");
+			}
 		}
 		if (!downloadedForkUpdate) {
 			appendEventLog({ component: "update", level: "debug", op: "apply", code: "missing-download" });
 			writeMainLog("info: action: update:apply error no downloaded update");
 			return { ok: false, error: "no downloaded update" };
+		}
+		if (latestForkUpdate.kind === "setup" || /^YTDownloader_Setup.*\.exe/i.test(path.basename(downloadedForkUpdate))) {
+			if (process.platform === "win32") {
+				spawn(downloadedForkUpdate, ["/S"], { detached: true, windowsHide: true, stdio: "ignore" });
+				writeMainLog(`info: action: update:apply setup=started path=${downloadedForkUpdate}`);
+				event?.sender.send("update:state", { state: "installing" });
+				setTimeout(() => app.quit(), 1000);
+				return { ok: true };
+			}
+			writeMainLog("info: action: update:apply setup=unsupported");
+		}
+		if (process.platform !== "win32") {
+			appendEventLog({ component: "update", level: "debug", op: "apply", code: "unsupported" });
+			writeMainLog("info: action: update:apply error unsupported platform");
+			return { ok: false, error: "unsupported platform" };
 		}
 		let desktopFiles = [];
 		try { desktopFiles = require("fs").readdirSync(app.getPath("desktop")); } catch (_) {}
