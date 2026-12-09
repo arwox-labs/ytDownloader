@@ -165,7 +165,8 @@ jobs:
           $target = Join-Path $targetDir 'YTDownloader.exe'
           Copy-Item 'rel-old\old.exe' $target -Force
           $log = Join-Path $targetDir 'ytdownloader-update.log'
-          $latest = Invoke-RestMethod 'https://github.com/arwox-labs/ytDownloader/releases/download/v4.5.8/latest.json'
+          $latestTag = (Invoke-RestMethod 'https://api.github.com/repos/arwox-labs/ytDownloader/releases/latest' -Headers @{ 'User-Agent' = 'ytDownloader-ci' }).tag_name
+          $latest = Invoke-RestMethod "https://github.com/arwox-labs/ytDownloader/releases/download/$latestTag/latest.json"
           $env:YTDOWNLOADER_TEST = '1'
           $env:PORTABLE_EXECUTABLE_FILE = $target
           $started = Get-Date
@@ -189,6 +190,6 @@ jobs:
           $smoke = Start-Process -FilePath $target -ArgumentList '--smoke',"--smoke-file=$report" -Wait -PassThru
           if ($smoke.ExitCode -ne 0) { throw "Updated smoke exit $($smoke.ExitCode)" }
           $json = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-          if ($json.version -ne '4.5.8') { throw "Expected version 4.5.8, got $($json.version)" }
+          if ($json.version -ne $latest.version) { throw "Expected version $($latest.version), got $($json.version)" }
           if (Get-ChildItem -LiteralPath $targetDir -Filter '*.new' -File) { throw 'Staged .new remains' }
           if (Get-ChildItem -LiteralPath $targetDir -Filter '*.old-*' -File) { throw 'Backup .old-* remains' }
