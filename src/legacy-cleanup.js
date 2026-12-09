@@ -39,6 +39,7 @@ function powerShellCleanup({ dir, shortcuts, logPath } = {}) {
 		lines.push(`try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('${quote(dir)}', [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin, [Microsoft.VisualBasic.FileIO.UICancelOption]::ThrowException) } catch { }`);
 	}
 	lines.push(`Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup ok'`);
+	lines.push('Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force');
 	return lines.join('\n');
 }
 
