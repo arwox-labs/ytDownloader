@@ -65,6 +65,8 @@ test('helper script replaces staged target in order and recycles backup', () => 
 	expect(script).toContain('SendToRecycleBin');
 	expect(script).toContain('Microsoft.VisualBasic.FileIO.RecycleOption');
 	expect(script).not.toContain('System.IO.FileIO');
+	expect(script).toContain('Move-Item');
+	expect(script).not.toContain(', $null)');
 	expect(script).toContain('.Length');
 	expect(script).not.toContain('Get-FileHash');
 });
