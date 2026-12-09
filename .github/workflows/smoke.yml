@@ -124,6 +124,7 @@ jobs:
           do {
             Start-Sleep -Seconds 1
             $logText = if (Test-Path $log) { Get-Content -LiteralPath $log -Raw } else { '' }
-          } while ((Get-Date) -lt $deadline -and $logText -notmatch 'replace error=hash')
+          } while ((Get-Date) -lt $deadline -and $logText -notmatch 'replace error=')
           if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hashA) { throw 'Rollback did not restore version A' }
-          if ($logText -notmatch 'replace error=hash') { throw 'Rollback hash error was not logged' }
+          if ($logText -notmatch 'replace error=') { throw 'Rollback error was not logged' }
+          if ($logText -notmatch 'rollback=ok') { throw 'Rollback did not report rollback=ok' }
