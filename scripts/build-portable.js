@@ -55,7 +55,7 @@ try {
 	fs.renameSync(releaseDir, path.join(projectRoot, `release-old-${timestamp}`));
 }
 
-const result = spawnSync("npx", ["electron-builder", "-w", "portable"], {
+const result = spawnSync("npx", ["electron-builder", "-w", "portable", "--publish=never"], {
 	cwd: projectRoot,
 	stdio: "inherit",
 	shell: isWindows,
