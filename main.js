@@ -190,10 +190,11 @@ async function applyInPlaceUpdate({ target, sourcePath }, event) {
 		const backup = `${target}.old-${Date.now()}`;
 		writeFileSync(script, buildHelperScript({ target, staged, backup, sha256, logPath: path.join(path.dirname(target), "ytdownloader-update.log"), waitPid: process.ppid, timeoutSec: 60 }), "utf8");
 		event?.sender.send("update:state", { state: "installing" });
-		const helper = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
+		const helper = spawn("cmd.exe", ["/c", "start", "", "/b", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
 		helper.unref();
-		writeMainLog(`update:inplace state=helper-started path=${script}`);
-		setTimeout(() => app.quit(), 500);
+		writeMainLog(`update:inplace state=helper-launched pid=${helper.pid || 0}`);
+		helper.on("error", (error) => writeMainLog(`replace error=spawn ${error?.message || "unknown"}`));
+		setTimeout(() => app.quit(), 1500);
 		return { ok: true };
 	} catch (error) {
 		writeMainLog(`replace error=${error?.message || "unknown"}`);

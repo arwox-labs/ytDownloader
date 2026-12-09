@@ -20,8 +20,9 @@ test("apply stages the new file and starts a detached helper", () => {
 	const main = read("main.js");
 
 	expect(main).toContain("update:inplace state=staged");
-	expect(main).toContain("helper-started");
-	expect(main).toContain("powershell");
+	expect(main).toContain("update:inplace state=helper-launched");
+	expect(main).toContain("cmd.exe");
+	expect(main).toContain("powershell.exe");
 	expect(main).toContain("-NoProfile");
 	expect(main).not.toContain("YTDownloader_Setup");
 });
