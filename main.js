@@ -20,58 +20,15 @@ const path = require("path");
 const crypto = require("crypto");
 const DownloadHistory = require("./src/history");
 const { fetchRelease } = require("./src/release-check");
-const { chooseAdoptTarget } = require("./src/adopt-decision");
+const { fetchLatestJson, verifyAsset, sha256Hex, buildHelperScript, recoverPlan } = require("./src/inplace-update");
 const queueStore = require("./src/queue-store");
 const { classifyIncident } = require("./src/incident-rules");
 const { platform, homedir } = require("os");
 const { spawn, execFileSync } = require("node:child_process");
 const https = require("node:https");
-const { autoUpdater } = require("electron-updater");
 
 const LOG_ARCHIVE_MAX_BYTES = 1024 * 1024;
-const installPathFile = path.join(app.getPath("userData"), "install-path.txt");
 const realExecutable = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
-
-function adoptDesktopCopy() {
-	try {
-		if (!app.isPackaged) {
-			writeMainLog("adopt: skip not-packaged");
-			return false;
-		}
-		let desktopFiles;
-		try {
-			desktopFiles = require("fs").readdirSync(app.getPath("desktop"));
-		} catch (error) {
-			writeMainLog("adopt: error " + (error?.message || String(error)));
-			return false;
-		}
-		let storedPath = null;
-		try { storedPath = readFileSync(installPathFile, "utf8").trim() || null; } catch (_) {}
-		const plan = chooseAdoptTarget({ currentExe: realExecutable(), desktopPath: app.getPath("desktop"), desktopFiles, storedPath });
-		writeMainLog(`adopt: plan action=${plan.action} reason=${plan.reason || ""} target=${plan.target || ""} files=${desktopFiles.length}`);
-		if (plan.action !== "copy") return false;
-		const target = plan.target;
-		try {
-			copyFileSync(realExecutable(), target);
-		} catch (_) {
-			try { writeFileSync(target + ".new", readFileSync(realExecutable())); } catch (error) {
-				writeMainLog("adopt: error " + (error?.message || String(error)));
-				return false;
-			}
-			writeMainLog("adopt: busy target=" + target);
-			return false;
-		}
-		writeFileSync(installPathFile, target);
-		const child = spawn(target, [], { detached: true, stdio: "ignore" });
-		child.unref();
-		writeMainLog("adopt: ok target=" + target);
-		app.quit();
-		return true;
-	} catch (error) {
-		writeMainLog("adopt: error " + (error?.message || String(error)));
-		return false;
-	}
-}
 
 function crc32(buffer) {
 	if (!crc32.table) {
@@ -213,10 +170,36 @@ async function sendLogArchive() {
 }
 
 let buildInfo = null;
-let electronUpdates = false;
 const updateReleaseUrl = "https://api.github.com/repos/arwox-labs/ytDownloader/releases?per_page=20";
 let latestForkUpdate = null;
 let downloadedForkUpdate = null;
+
+async function applyInPlaceUpdate({ target, sourcePath }, event) {
+	if (!target) {
+		writeMainLog("update:inplace state=unsupported-install");
+		return { ok: false, error: "unsupported-install" };
+	}
+	try {
+		const staged = `${target}.new`;
+		await fs.copyFile(sourcePath, staged);
+		const stagedBytes = await fs.readFile(staged);
+		const sha256 = sha256Hex(stagedBytes);
+		if (sha256 !== sha256Hex(await fs.readFile(sourcePath))) throw new Error("hash");
+		writeMainLog("update:inplace state=staged");
+		const script = path.join(app.getPath("temp"), `ytdownloader-update-${Date.now()}.ps1`);
+		const backup = `${target}.old-${Date.now()}`;
+		writeFileSync(script, buildHelperScript({ target, staged, backup, sha256, logPath: path.join(app.getPath("temp"), "ytdownloader-update.log"), waitPid: process.ppid, timeoutSec: 60 }), "utf8");
+		event?.sender.send("update:state", { state: "installing" });
+		const helper = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
+		helper.unref();
+		writeMainLog(`update:inplace state=helper-started path=${script}`);
+		setTimeout(() => app.quit(), 500);
+		return { ok: true };
+	} catch (error) {
+		writeMainLog(`replace error=${error?.message || "unknown"}`);
+		return { ok: false, error: error?.message || "update apply failed" };
+	}
+}
 const versionParts = (version) => String(version).split(/[.+-]/).map((part) => /^\d+$/.test(part) ? Number(part) : 0);
 const isNewerVersion = (candidate, current) => {
 	const left = versionParts(candidate);
@@ -242,18 +225,14 @@ const checkForkUpdate = async () => {
 
 async function performUpdateCheck() {
 	writeMainLog("info: action: update:check start");
-	if (electronUpdates && process.platform === "win32") {
-		try {
-			const result = await autoUpdater.checkForUpdates();
-			const info = result?.updateInfo;
-			return { ok: true, status: 200, available: Boolean(info?.version && isNewerVersion(info.version, app.getVersion())), version: info?.version, kind: "electron" };
-		} catch (error) {
-			writeMainLog("update:electron state=check-error");
-		}
-	}
-	const result = await checkForkUpdate();
-	writeMainLog(`info: action: update:check ${result.ok ? "ok" : "error"} ${result.ok ? `status=${result.status} ${result.available ? "available" : "current"}` : result.error}`);
-	return result;
+	const release = await checkForkUpdate();
+	if (!release.ok) return release;
+	const metadataUrl = `https://github.com/arwox-labs/ytDownloader/releases/download/v${release.version}/latest.json`;
+	const metadata = await fetchLatestJson({ url: metadataUrl });
+	if (!metadata.ok) return metadata;
+	latestForkUpdate = { ...metadata, kind: "portable", available: isNewerVersion(metadata.version, app.getVersion()) };
+	writeMainLog(`update:resolve state=ok version=${metadata.version} asset=${metadata.asset} size=${metadata.size}`);
+	return { ok: true, status: 200, available: latestForkUpdate.available, version: metadata.version, url: metadata.url, size: metadata.size, kind: "portable" };
 }
 try {
 	buildInfo = require("./build-info.json");
@@ -751,32 +730,33 @@ if (!gotTheLock) {
 
 app.whenReady().then(async () => {
 	writeMainLog("lifecycle: ready t=" + (Date.now() - BOOT_TIME));
-	electronUpdates = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
-	if (electronUpdates) {
-		autoUpdater.autoDownload = false;
-		autoUpdater.autoInstallOnAppQuit = false;
-		writeMainLog("update:electron state=init");
-		const logElectronUpdate = (state, details = {}) => {
-			const suffix = Object.entries(details).map(([key, value]) => `${key}=${value}`).join(" ");
-			writeMainLog(`update:electron state=${state}${suffix ? ` ${suffix}` : ""}`);
-			appendEventLog({ component: "update", level: "info", op: "electron", code: state });
-		};
-		autoUpdater.on("error", (error) => logElectronUpdate("error", { message: error?.message || String(error) }));
-		autoUpdater.on("update-available", (info) => logElectronUpdate("update-available", { version: info?.version || "" }));
-		autoUpdater.on("download-progress", (progress) => logElectronUpdate("download-progress", { percent: progress?.percent ?? "" }));
-		autoUpdater.on("update-downloaded", (info) => logElectronUpdate("update-downloaded", { version: info?.version || "" }));
+	if (process.argv.includes("--update-now")) {
+		if (process.env.YTDOWNLOADER_TEST !== "1") {
+			writeMainLog("update:inplace state=hook-rejected");
+		} else {
+			const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+			const payload = (process.argv.find(a => a.startsWith("--update-from=")) || "").slice("--update-from=".length);
+			writeMainLog(`update:inplace state=ci-start target=${target} payload=${payload}`);
+			const result = await applyInPlaceUpdate({ target, sourcePath: payload });
+			if (!result.ok) {
+				writeMainLog(`replace error=${result.error || "unknown"}`);
+				app.exit(2);
+			}
+			return;
+		}
+	}
+	const recoveryTarget = process.env.PORTABLE_EXECUTABLE_FILE || "";
+	if (recoveryTarget) {
+		const recoveryDir = path.dirname(recoveryTarget);
+		const plan = recoverPlan({ target: recoveryTarget, files: (await fs.readdir(recoveryDir)).map((name) => path.join(recoveryDir, name)) });
+		if (plan.action === "restore-backup") await fs.rename(plan.backup, recoveryTarget);
+		if (plan.action === "recycle-backup") await fs.unlink(plan.backup);
+		if (plan.action !== "none") writeMainLog(`recover state=${plan.action}`);
 	}
 	if (process.platform === "win32") {
 		app.setAppUserModelId("com.arwox.ytdownloader");
 		writeMainLog("app: user-model-id set");
 	}
-	if (adoptDesktopCopy()) return;
-	try {
-		const executableDirectory = path.dirname(process.execPath);
-		for (const name of await fs.readdir(executableDirectory)) {
-			if (name.endsWith(".old")) await fs.unlink(path.join(executableDirectory, name)).catch(() => {});
-		}
-	} catch (_) {}
 	await ffmpegInitialization;
 	if (process.argv.includes("--log-file")) writeMainLog("log-file flag received");
 	console.log("Log file:", LOG_FILE_PATH);
@@ -1550,15 +1530,18 @@ function registerIpcHandlers() {
 		writeMainLog("info: action: update:download start");
 		let destination;
 		try {
-			if (!latestForkUpdate) {
-				const checked = await checkForkUpdate();
-				if (!checked.ok) throw new Error(checked.error);
-			}
-			const response = await fetch(latestForkUpdate.url, { headers: { "User-Agent": "ytDownloader" }, signal: AbortSignal.timeout(600000) });
+			const hook = process.argv.find((arg) => arg.startsWith("--update-from="));
+			if (hook && process.env.YTDOWNLOADER_TEST === "1") return { ok: true, path: hook.slice("--update-from=".length) };
+			if (hook) writeMainLog("update:inplace state=hook-rejected");
+			const checked = latestForkUpdate || await performUpdateCheck();
+			if (!checked.ok) throw new Error(checked.error);
+			const started = Date.now();
+			const response = await fetch(checked.url, { headers: { "User-Agent": "ytDownloader" }, signal: AbortSignal.timeout(600000) });
 			if (!response.ok) throw new Error(`download failed (${response.status})`);
 			if (!response.body) throw new Error("download response has no body");
-			destination = path.join(app.getPath("temp"), "ytdownloader-update.exe");
-			const total = Number(response.headers.get("content-length")) || latestForkUpdate.size;
+			destination = path.join(app.getPath("temp"), `ytdownloader-update-${checked.version}.exe`);
+			const total = checked.size;
+			writeMainLog(`update:download state=start bytes=${total}`);
 			let received = 0;
 			const output = createWriteStream(destination);
 			const outputFinished = finished(output);
@@ -1579,13 +1562,19 @@ function registerIpcHandlers() {
 			} finally {
 				clearInterval(progressTimer);
 			}
-			if (received !== latestForkUpdate.size) {
+			const bytes = await fs.readFile(destination);
+			const verified = verifyAsset({ bytes, sha512: checked.sha512, size: checked.size });
+			if (!verified.ok) {
 				await fs.unlink(destination).catch(() => {});
 				destination = null;
-				throw new Error("download size mismatch");
+				const reason = verified.reason === "sha512" ? "hash" : verified.reason;
+				writeMainLog(`update:download state=error reason=${reason}`);
+				throw new Error(reason);
 			}
 			event.sender.send("update:progress", { percent: 100, received, total });
 			downloadedForkUpdate = destination;
+			const elapsed = Math.max(1, Date.now() - started);
+			writeMainLog(`update:download state=done ms=${elapsed} bps=${Math.floor(received * 1000 / elapsed)}`);
 			appendEventLog({ component: "update", level: "info", op: "download", code: "ok" });
 			writeMainLog(`info: action: update:download ok status=${response.status}`);
 			return { ok: true, path: destination };
@@ -1598,97 +1587,17 @@ function registerIpcHandlers() {
 	});
 	const applyForkUpdate = async (event) => {
 		writeMainLog("info: action: update:apply start");
-		if (electronUpdates && process.platform === "win32") {
-			try {
-				await autoUpdater.downloadUpdate();
-				writeMainLog("update:electron state=downloaded");
-				event?.sender.send("update:state", { state: "installing" });
-				setTimeout(() => autoUpdater.quitAndInstall(false, true), 500);
-				return { ok: true };
-			} catch (error) {
-				writeMainLog("update:electron state=install-error");
-			}
-		}
 		if (!downloadedForkUpdate) {
 			appendEventLog({ component: "update", level: "debug", op: "apply", code: "missing-download" });
 			writeMainLog("info: action: update:apply error no downloaded update");
 			return { ok: false, error: "no downloaded update" };
 		}
-		if (latestForkUpdate.kind === "setup" || /^YTDownloader_Setup.*\.exe/i.test(path.basename(downloadedForkUpdate))) {
-			if (process.platform === "win32") {
-				spawn(downloadedForkUpdate, ["--updated", "/S", "--force-run"], { detached: true, windowsHide: true, stdio: "ignore" });
-				writeMainLog(`info: action: update:apply setup=started args=--updated,/S,--force-run path=${downloadedForkUpdate}`);
-				event?.sender.send("update:state", { state: "installing" });
-				setTimeout(() => app.quit(), 1000);
-				return { ok: true };
-			}
-			writeMainLog("info: action: update:apply setup=unsupported");
+		const target = process.env.PORTABLE_EXECUTABLE_FILE || "";
+		if (!target) {
+			writeMainLog("update:inplace state=unsupported-install");
+			return { ok: false, error: "unsupported-install" };
 		}
-		if (process.platform !== "win32") {
-			appendEventLog({ component: "update", level: "debug", op: "apply", code: "unsupported" });
-			writeMainLog("info: action: update:apply error unsupported platform");
-			return { ok: false, error: "unsupported platform" };
-		}
-		let desktopFiles = [];
-		try { desktopFiles = require("fs").readdirSync(app.getPath("desktop")); } catch (_) {}
-		let storedPath = null;
-		try { storedPath = readFileSync(installPathFile, "utf8").trim() || null; } catch (_) {}
-		const plan = chooseAdoptTarget({ currentExe: realExecutable(), desktopPath: app.getPath("desktop"), desktopFiles, storedPath });
-		const target = plan.action === "copy" ? plan.target : realExecutable();
-		writeMainLog(`info: action: update:apply target=${target} source=${downloadedForkUpdate}`);
-		const old = `${target}.old`;
-		try {
-			const probe = path.join(path.dirname(target), ".write-probe");
-			try {
-				writeFileSync(probe, "", "utf8");
-				unlinkSync(probe);
-			} catch (_) {
-				try { unlinkSync(probe); } catch (_) {}
-				return { ok: false, error: "read-only" };
-			}
-			const script = path.join(app.getPath("temp"), `ytdownloader-update-${Date.now()}.ps1`);
-			const psQuote = (value) => `'${String(value).replace(/'/g, "''")}'`;
-			const log = path.join(app.getPath("temp"), "ytdownloader-update.log");
-			const lines = [
-				`$target = ${psQuote(target)}`,
-				`$source = ${psQuote(downloadedForkUpdate)}`,
-				`$old = ${psQuote(old)}`,
-				`$log = ${psQuote(log)}`,
-				`$processIdToWait = ${process.pid}`,
-				`Add-Content -LiteralPath $log -Value "helper started pid=$processIdToWait" -Encoding UTF8`,
-				"for ($i = 0; $i -lt 60; $i++) {",
-				"  if (-not (Get-Process -Id $processIdToWait -ErrorAction SilentlyContinue)) { break }",
-				"  Start-Sleep -Milliseconds 500",
-				"}",
-				`Add-Content -LiteralPath $log -Value "wait complete" -Encoding UTF8`,
-				"try { Move-Item -LiteralPath $target -Destination $old -Force -ErrorAction Stop; Add-Content -LiteralPath $log -Value 'backup moved' -Encoding UTF8 } catch { Add-Content -LiteralPath $log -Value ('backup failed: ' + $_.Exception.Message) -Encoding UTF8; exit 1 }",
-				"$replaced = $false",
-				"for ($i = 1; $i -le 60; $i++) {",
-				"  try { Move-Item -LiteralPath $source -Destination $target -Force -ErrorAction Stop; $replaced = $true; break } catch { Add-Content -LiteralPath $log -Value ('replace attempt ' + $i + ' failed: ' + $_.Exception.Message) -Encoding UTF8; Start-Sleep -Seconds 1 }",
-				"}",
-				"if ($replaced) {",
-				`  Add-Content -LiteralPath $log -Value 'replaced=1' -Encoding UTF8`,
-				"  Start-Process -FilePath $target",
-				"  exit 0",
-				"}",
-				`Add-Content -LiteralPath $log -Value 'replaced=0' -Encoding UTF8`,
-				"try { Move-Item -LiteralPath $old -Destination $target -Force -ErrorAction Stop; Add-Content -LiteralPath $log -Value 'backup restored' -Encoding UTF8 } catch { Add-Content -LiteralPath $log -Value ('restore failed: ' + $_.Exception.Message) -Encoding UTF8 }",
-				"exit 1",
-			];
-			writeFileSync(script, lines.join("\r\n"), "utf8");
-			event?.sender.send("update:state", { state: "installing" });
-			const helper = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", ..."-WindowStyle Hidden".split(" "), "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
-			helper.unref();
-			event?.sender.send("update:state", { state: "restarting" });
-			appendEventLog({ component: "update", level: "info", op: "apply", code: "ok" });
-			writeMainLog("info: action: update:apply ok helper=started");
-			setTimeout(() => app.quit(), 800);
-			return { ok: true };
-		} catch (error) {
-			appendEventLog({ component: "update", level: "debug", op: "apply", code: "error" });
-			writeMainLog(`info: action: update:apply error ${error?.message || "update apply failed"}`);
-			return { ok: false, error: error?.message || "update apply failed" };
-		}
+		return applyInPlaceUpdate({ target, sourcePath: downloadedForkUpdate }, event);
 	};
 	ipcMain.handle("update:apply", (event) => applyForkUpdate(event));
 	ipcMain.handle("logs:send", async (event) => {

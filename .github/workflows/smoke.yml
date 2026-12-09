@@ -44,3 +44,69 @@ jobs:
           $json = Get-Content $report -Raw | ConvertFrom-Json
           if (-not $json.ok) { throw "Portable smoke not ok: $($json.error)" }
           Get-Content $report -Raw
+
+  inplace-experiment:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - name: Build version 1.0.0
+        run: npx electron-builder -w portable --publish=never -c.extraMetadata.version=1.0.0 -c.directories.output=rel-a
+      - name: Build version 1.0.1
+        run: npx electron-builder -w portable --publish=never -c.extraMetadata.version=1.0.1 -c.directories.output=rel-b
+      - name: Run the in-place experiment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $targetDir = Join-Path $env:RUNNER_TEMP 'target'
+          New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+          $target = Join-Path $targetDir 'YTDownloader.exe'
+          $payload = Join-Path $env:RUNNER_TEMP 'vB.exe'
+          $log = Join-Path $env:TEMP 'ytdownloader-update.log'
+          Copy-Item 'rel-a\YTDownloader_Portable.exe' $target -Force
+          Copy-Item 'rel-b\YTDownloader_Portable.exe' $payload -Force
+          $hashA = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+          $hashB = (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
+          $shell = New-Object -ComObject Shell.Application
+          $before = $shell.NameSpace(10).Items().Count
+          $desktop = [Environment]::GetFolderPath('Desktop')
+          $startMenu = [Environment]::GetFolderPath('Programs')
+          $desktopBefore = (Get-ChildItem -LiteralPath $desktop -Force).Count
+          $startMenuBefore = (Get-ChildItem -LiteralPath $startMenu -Force -Recurse).Count
+          $env:YTDOWNLOADER_TEST = '1'
+          $p = Start-Process -FilePath $target -ArgumentList '--update-now',"--update-from=$payload" -PassThru
+          $deadline = (Get-Date).AddSeconds(180)
+          while ((Get-Date) -lt $deadline) {
+            $currentHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+            $logText = if (Test-Path $log) { Get-Content -LiteralPath $log -Raw } else { '' }
+            if ($currentHash -eq $hashB -or $logText -match 'replace error') { break }
+            Start-Sleep -Seconds 1
+          }
+          $logText = Get-Content -LiteralPath $log -Raw
+          if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hashB) { throw "Updated target hash mismatch. Log: $logText" }
+          if ($logText -notmatch 'replace ok') { throw 'Update log has no replace ok' }
+          if ($shell.NameSpace(10).Items().Count -ne ($before + 1)) { throw 'Recycle Bin count did not increase by 1' }
+          if ((Get-ChildItem -LiteralPath $desktop -Force).Count -ne $desktopBefore) { throw 'Desktop item count changed' }
+          if ((Get-ChildItem -LiteralPath $startMenu -Force -Recurse).Count -ne $startMenuBefore) { throw 'Start-menu item count changed' }
+          if (Get-ChildItem -LiteralPath $targetDir -Filter '*.new' -File) { throw 'Staged .new file remains' }
+          if (Get-ChildItem -LiteralPath $targetDir -Filter '*.old-*' -File) { throw 'Backup .old-* file remains' }
+          if (Get-ChildItem -LiteralPath $env:TEMP -Filter 'ytdownloader-inplace-*.ps1' -File) { throw 'In-place helper script remains in TEMP' }
+          $report = Join-Path $env:RUNNER_TEMP 'v.json'
+          $smoke = Start-Process -FilePath $target -ArgumentList '--smoke',"--smoke-file=$report" -Wait -PassThru
+          if ($smoke.ExitCode -ne 0) { throw "Updated smoke exit $($smoke.ExitCode)" }
+          $json = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          if ($json.version -ne '1.0.1') { throw "Expected version 1.0.1, got $($json.version)" }
+          Copy-Item 'rel-a\YTDownloader_Portable.exe' $target -Force
+          $bad = Join-Path $env:RUNNER_TEMP 'bad.exe'
+          [System.IO.File]::WriteAllBytes($bad, [byte[]]@())
+          $p = Start-Process -FilePath $target -ArgumentList '--update-now',"--update-from=$bad" -PassThru
+          $deadline = (Get-Date).AddSeconds(180)
+          do {
+            Start-Sleep -Seconds 1
+            $logText = Get-Content -LiteralPath $log -Raw
+          } while ((Get-Date) -lt $deadline -and $logText -notmatch 'replace error=hash')
+          if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hashA) { throw 'Rollback did not restore version A' }
+          if ($logText -notmatch 'replace error=hash') { throw 'Rollback hash error was not logged' }
