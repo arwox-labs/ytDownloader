@@ -37,6 +37,8 @@ function powerShellCleanup({ dir, shortcuts, logPath } = {}) {
 	}
 	if (dir) {
 		lines.push(`try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('${quote(dir)}', [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin, [Microsoft.VisualBasic.FileIO.UICancelOption]::ThrowException) } catch { }`);
+		lines.push(`if (Test-Path -LiteralPath '${quote(dir)}') { try { Remove-Item -LiteralPath '${quote(dir)}' -Recurse -Force -ErrorAction Stop } catch { Add-Content -LiteralPath '${quote(logPath)}' -Value ('cleanup error=' + $_.Exception.Message) } }`);
+		lines.push(`if (-not (Test-Path -LiteralPath '${quote(dir)}')) { Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup dir-ok' } else { Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup dir-failed' }`);
 	}
 	lines.push(`Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup ok'`);
 	lines.push('Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force');
