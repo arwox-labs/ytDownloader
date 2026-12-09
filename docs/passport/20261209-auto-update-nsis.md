@@ -44,4 +44,28 @@
 
 Не проверено: сквозной прогон на Windows — запуск portable 4.5.3 и установка 4.5.4 владельцем.
 
+## Причина дефекта 4.5.3 и новая проверка
+
+Дефект из лога владельца, отчёт `04f47622`, версия 4.5.3:
+
+```
+error: Error occurred in handler for 'update:check': ReferenceError: electronUpdates is not defined
+```
+
+`grep -c 'const electronUpdates' main.js` → `0`: переменная не объявлялась, статическая проверка строк этого не видела, кнопка падала при каждом нажатии.
+
+Проверка обновления вынесена в `src/release-check.js` и вызывается и кнопкой (`performUpdateCheck`), и smoke-прогоном. Локальный прогон смоук-спек: `9 passed (6.9s)`.
+
+Smoke report, исполнение внутри Windows-раннера:
+
+```
+{"packaged":true,"version":"4.2.1","checkUpdate":{"ok":true,"status":200,"available":true,"version":"4.5.3","kind":"electron"}}
+```
+
+Поля `packaged`, `version`, `execPath`, `portableEnv` и живой ответ сервера обновлений подтверждают, что исполнялся упакованный бинарник и что сетевой вызов дошёл до релиза.
+
+Run `48296389313` завершился кодом 0 — сборка, тихая установка и оба запуска (`--smoke` на установленном и на portable exe) прошли без падения.
+
+Релиз v4.5.5: `latest.yml 353`, `YTDownloader_Setup_4.5.5.exe 113391471`; шаг `Mark release as latest` — `success`. Фид отдаёт новую версию как актуальную, установщик скачивается тем же путём.
+
 PASSPORT: PASS: релиз v4.5.1 публикует setup и latest.yml, метаданные совпадают с файлом, Windows-прогон остаётся непроверенным.
