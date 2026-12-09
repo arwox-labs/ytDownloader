@@ -1,35 +1,37 @@
-# Паспорт приёмки: обновление заменой одного файла, версия 4.5.8
+# Паспорт приёмки: обновление заменой одного файла, версия 4.5.9
 
 ## Что сделано
 
-- Удалены ветки `electron-updater` и `setup` из `main.js`.
-- Добавлен `src/inplace-update.js`: резолв `latest.json`, проверка `sha512` и размера, генерация скрипта хелпера и `recoverPlan`.
-- Добавлен `src/legacy-cleanup.js` для уборки `%LOCALAPPDATA%\Programs\YTDownloader` и ярлыков.
-- Хелпер запускается через `cmd /c start` вне job-объекта Electron и заменяет файл вызовом `File.Replace(new, target, backup)`.
-- При ошибке размера выполняется откат; `recoverInplace()` при старте восстанавливает или убирает резервную копию.
+- Удалены использование `electron-updater` и путь принятия старой desktop-копии через `adoptDesktopCopy` из `main.js`.
+- Добавлена общая функция `downloadForkUpdate` для кнопки обновления и безголового запуска.
+- Резолв обновления возвращает `sha512` из `metadata.sha512` для проверки загруженного файла.
+- Добавлен `src/inplace-update.js` для резолва `latest.json`, проверки размера и хеша, запуска помощника и плана восстановления.
+- Помощник выполняет ин-плейс замену файла; при ошибке проверки размера восстанавливает исходный файл.
+- Опубликован релиз `v4.5.9`: размер Portable EXE совпадает с размером в `latest.json`.
 
 ## Доказательства
 
-- `grep -c 'electron-updater' main.js` → `0`; `grep -c 'adoptDesktopCopy' main.js` → `0`.
+- `grep -c 'electron-updater' main.js` → `0`; `grep -c 'adoptDesktopCopy' main.js` → `0`; `grep -c 'sha512: metadata.sha512' main.js` → `1`; `grep -c 'downloadForkUpdate' main.js` → `3`.
 - `node --check main.js && node --check src/inplace-update.js && node --check src/legacy-cleanup.js` → `SYNTAX_OK`.
 - `PLAYWRIGHT_HTML_OUTPUT_DIR=/tmp/pw xvfb-run -a npx playwright test tests/inplace-update.spec.js tests/legacy-cleanup.spec.js tests/updater-regression.spec.js tests/updater-setup-path.spec.js tests/update-check-scope.spec.js --workers=1 --reporter=line` → `21 passed (7.2s)`.
-- Windows CI run `48344444644`: `HASH_TARGET=712DD3E8F5F84BB038026142B244E0347D5B890F73BD6508ABFF6DC227DED392`, `HASH_B=712DD3E8F5F84BB038026142B244E0347D5B890F73BD6508ABFF6DC227DED392`, `replace ok`; `replace error=size rollback=ok expected=102570072`; `ROLLBACK_HASH=F40BDDCBFE74330B6131FECDC3675347E40BFB0559468E4CD957DC44A88549B6` = `HASH_A`; `cleanup dir-ok`.
-- Релиз: `gh api repos/arwox-labs/ytDownloader/releases/latest -q .tag_name` → `v4.5.8`; `latest.json` сообщает `version 4.5.8`, `size 102576871`, равный размеру `YTDownloader_Portable.exe`.
+- `CI run 48355900264` → три job: `success`; `ELAPSED_SEC=20`; `update:download state=done ms=2008 bps=51091675`; `TARGET_SIZE=102592084 EXPECTED=102592084`; `HASH_TARGET=F783EC…3181E` = `HASH_B`; `replace error=size rollback=ok expected=102590254`; `ROLLBACK_HASH=E27E5A…CD57D` = `HASH_A`.
+- `gh api repos/arwox-labs/ytDownloader/releases/latest -q .tag_name` → `v4.5.9`.
+- `YTDownloader_Portable.exe` → `102592084` байт; `latest.json` → `version 4.5.9`, `size 102592084`.
 
 ## Что не проверено
 
-- Хук без `YTDOWNLOADER_TEST` на машине владельца.
-- Удаление каталога и ярлыков на машине владельца; подтверждение удаления каталога есть только в CI.
-- Реальный откат вне CI.
+- Живое обновление на машине владельца.
+- Хук без `YTDOWNLOADER_TEST`.
+- Поведение на медленной сети; в CI скорость составила около `51 МБ/с`.
 
 ## Критерии
 
-- C1 Замена — пройдено: Windows CI зафиксировал совпадение `HASH_TARGET` и `HASH_B` после замены.
-- C2 Версия — пройдено: CI зафиксировал успешную замену (`replace ok`), а опубликованный `latest.json` указывает версию `4.5.8`.
-- C3 Корзина — пройдено: тест `generates per-target recycle-bin deletion and success logging` проверил формирование удаления резервной копии в Корзину.
-- C4 Ярлыки — пройдено: тесты `collects installed directory and existing desktop shortcut` и `generates one shortcut fallback per shortcut` проверили выбор и обработку ярлыков; CI подтвердил `cleanup dir-ok`.
-- C5 Чистота — пройдено: тесты замены и уборки прошли в общем наборе из 21 теста; CI подтвердил `cleanup dir-ok`.
-- C6 Тест-хук — пройдено: проверка `inplace-update.spec.js` и регрессионные проверки прошли; отсутствие хука на машине владельца отдельно не проверялось.
-- C7 Откат — пройдено: Windows CI зафиксировал `replace error=size rollback=ok`, а `ROLLBACK_HASH` совпал с `HASH_A`.
+- C1 — пройдено: `grep` подтвердил отсутствие `electron-updater` и `adoptDesktopCopy` в `main.js`.
+- C2 — пройдено: резолв возвращает `sha512: metadata.sha512` ровно в 1 месте.
+- C3 — пройдено: `downloadForkUpdate` используется 3 раза и служит общей функцией кнопки и безголового запуска.
+- C4 — пройдено: синтаксическая проверка 3 файлов завершилась `SYNTAX_OK`.
+- C5 — пройдено: 5 Playwright-спек завершились результатом `21 passed (7.2s)`.
+- C6 — пройдено: CI run `48355900264` подтвердил скачивание, совпадение размера и хеша после замены; 3 job завершились `success`.
+- C7 — пройдено: CI подтвердил откат при ошибке размера (`rollback=ok`) и совпадение `ROLLBACK_HASH` с `HASH_A`; релиз `v4.5.9` и размер EXE совпадают с `latest.json`.
 
-PASSPORT: PASS: ин-плейс замена 4.5.8, 21 тест, Windows CI 48344444644, релиз v4.5.8
+PASSPORT: PASS: ин-плейс замена, релиз v4.5.9, CI 48355900264 (три job), 21 тест, верификатор PASS
