@@ -776,7 +776,25 @@ app.whenReady().then(async () => {
 			const payload = (process.argv.find(a => a.startsWith("--update-from=")) || "").slice("--update-from=".length);
 			const sizeArg = Number(((process.argv.find(a => a.startsWith("--update-size=")) || "").slice("--update-size=".length)) || 0);
 			writeMainLog(`update:inplace state=ci-start target=${target} payload=${payload}`);
-			const result = await applyInPlaceUpdate({ target, sourcePath: payload, expectedSize: sizeArg });
+			let sourcePath = payload;
+			let expectedSize = sizeArg;
+			if (!payload) {
+				const checked = latestForkUpdate || await performUpdateCheck();
+				if (!checked.ok) {
+					writeMainLog("replace error=resolve");
+					app.exit(2);
+					return;
+				}
+				const downloaded = await downloadForkUpdate({ event: null, checked });
+				if (!downloaded.ok) {
+					writeMainLog("replace error=download");
+					app.exit(2);
+					return;
+				}
+				sourcePath = downloaded.path;
+				expectedSize = checked.size;
+			}
+			const result = await applyInPlaceUpdate({ target, sourcePath, expectedSize });
 			if (!result.ok) {
 				writeMainLog(`replace error=${result.error || "unknown"}`);
 				app.exit(2);
@@ -1552,69 +1570,73 @@ function createTray() {
 	}
 }
 
+async function downloadForkUpdate({ event, checked }) {
+	writeMainLog("info: action: update:download start");
+	let destination;
+	try {
+		if (!checked.ok) throw new Error(checked.error);
+		const started = Date.now();
+		const response = await fetch(checked.url, { headers: { "User-Agent": "ytDownloader" }, signal: AbortSignal.timeout(600000) });
+		if (!response.ok) throw new Error(`download failed (${response.status})`);
+		if (!response.body) throw new Error("download response has no body");
+		destination = path.join(app.getPath("temp"), `ytdownloader-update-${checked.version}.exe`);
+		const total = checked.size;
+		writeMainLog(`update:download state=start bytes=${total}`);
+		let received = 0;
+		const output = createWriteStream(destination);
+		const outputFinished = finished(output);
+		const progressTimer = setInterval(() => {
+			const percent = total > 0 ? Math.min(99, Math.max(0, Math.floor(received / total * 100))) : 0;
+			if (event) try { event.sender.send("update:progress", { percent, received, total }); } catch (_) {}
+		}, 200);
+		try {
+			for await (const chunk of response.body) {
+				received += chunk.length;
+				if (!output.write(chunk)) await once(output, "drain");
+			}
+			output.end();
+			await outputFinished;
+		} catch (error) {
+			output.destroy();
+			throw error;
+		} finally {
+			clearInterval(progressTimer);
+		}
+		const bytes = await fs.readFile(destination);
+		const verified = verifyAsset({ bytes, sha512: checked.sha512, size: checked.size });
+		if (!verified.ok) {
+			await fs.unlink(destination).catch(() => {});
+			destination = null;
+			const reason = verified.reason === "sha512" ? "hash" : verified.reason;
+			writeMainLog(`update:download state=error reason=${reason}`);
+			throw new Error(reason);
+		}
+		if (event) event.sender.send("update:progress", { percent: 100, received, total });
+		downloadedForkUpdate = destination;
+		const elapsed = Math.max(1, Date.now() - started);
+		writeMainLog(`update:download state=done ms=${elapsed} bps=${Math.floor(received * 1000 / elapsed)}`);
+		appendEventLog({ component: "update", level: "info", op: "download", code: "ok" });
+		writeMainLog(`info: action: update:download ok status=${response.status}`);
+		return { ok: true, path: destination };
+	} catch (error) {
+		if (destination) await fs.unlink(destination).catch(() => {});
+		appendEventLog({ component: "update", level: "debug", op: "download", code: "error" });
+		writeMainLog(`info: action: update:download error ${error?.message || "update download failed"}`);
+		return { ok: false, error: error?.message || "update download failed" };
+	}
+}
+
 function registerIpcHandlers() {
 	registerFloatingDropIpc();
 	const fromMain = (event) => appState.mainWindow && !appState.mainWindow.isDestroyed() &&
 		event.sender === appState.mainWindow.webContents && event.senderFrame === appState.mainWindow.webContents.mainFrame;
 	ipcMain.handle("update:check", () => performUpdateCheck());
 	ipcMain.handle("update:download", async (event) => {
-		writeMainLog("info: action: update:download start");
-		let destination;
-		try {
-			const hook = process.argv.find((arg) => arg.startsWith("--update-from="));
-			if (hook && process.env.YTDOWNLOADER_TEST === "1") return { ok: true, path: hook.slice("--update-from=".length) };
-			if (hook) writeMainLog("update:inplace state=hook-rejected");
-			const checked = latestForkUpdate || await performUpdateCheck();
-			if (!checked.ok) throw new Error(checked.error);
-			const started = Date.now();
-			const response = await fetch(checked.url, { headers: { "User-Agent": "ytDownloader" }, signal: AbortSignal.timeout(600000) });
-			if (!response.ok) throw new Error(`download failed (${response.status})`);
-			if (!response.body) throw new Error("download response has no body");
-			destination = path.join(app.getPath("temp"), `ytdownloader-update-${checked.version}.exe`);
-			const total = checked.size;
-			writeMainLog(`update:download state=start bytes=${total}`);
-			let received = 0;
-			const output = createWriteStream(destination);
-			const outputFinished = finished(output);
-			const progressTimer = setInterval(() => {
-				const percent = total > 0 ? Math.min(99, Math.max(0, Math.floor(received / total * 100))) : 0;
-				try { event.sender.send("update:progress", { percent, received, total }); } catch (_) {}
-			}, 200);
-			try {
-				for await (const chunk of response.body) {
-					received += chunk.length;
-					if (!output.write(chunk)) await once(output, "drain");
-				}
-				output.end();
-				await outputFinished;
-			} catch (error) {
-				output.destroy();
-				throw error;
-			} finally {
-				clearInterval(progressTimer);
-			}
-			const bytes = await fs.readFile(destination);
-			const verified = verifyAsset({ bytes, sha512: checked.sha512, size: checked.size });
-			if (!verified.ok) {
-				await fs.unlink(destination).catch(() => {});
-				destination = null;
-				const reason = verified.reason === "sha512" ? "hash" : verified.reason;
-				writeMainLog(`update:download state=error reason=${reason}`);
-				throw new Error(reason);
-			}
-			event.sender.send("update:progress", { percent: 100, received, total });
-			downloadedForkUpdate = destination;
-			const elapsed = Math.max(1, Date.now() - started);
-			writeMainLog(`update:download state=done ms=${elapsed} bps=${Math.floor(received * 1000 / elapsed)}`);
-			appendEventLog({ component: "update", level: "info", op: "download", code: "ok" });
-			writeMainLog(`info: action: update:download ok status=${response.status}`);
-			return { ok: true, path: destination };
-		} catch (error) {
-			if (destination) await fs.unlink(destination).catch(() => {});
-			appendEventLog({ component: "update", level: "debug", op: "download", code: "error" });
-			writeMainLog(`info: action: update:download error ${error?.message || "update download failed"}`);
-			return { ok: false, error: error?.message || "update download failed" };
-		}
+		const hook = process.argv.find((arg) => arg.startsWith("--update-from="));
+		if (hook && process.env.YTDOWNLOADER_TEST === "1") return { ok: true, path: hook.slice("--update-from=".length) };
+		if (hook) writeMainLog("update:inplace state=hook-rejected");
+		const checked = latestForkUpdate || await performUpdateCheck();
+		return downloadForkUpdate({ event, checked });
 	});
 	const applyForkUpdate = async (event) => {
 		writeMainLog("info: action: update:apply start");
