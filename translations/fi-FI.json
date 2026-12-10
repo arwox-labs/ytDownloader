@@ -109,6 +109,8 @@
 	"hotkeyRecording": "Paina näppäimiä...",
 	"hotkeyClickToRecord": "Napsauta tallentaaksesi",
 	"openApp": "Avaa sovellus",
+	"hideWidget": "Hide widget",
+	"showWidget": "Show widget",
 	"pasteVideoLink": "Liitä video linkki",
 	"quit": "Lopeta",
 	"errorDetails": "Virheen tiedot",

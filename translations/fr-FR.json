@@ -109,6 +109,8 @@
 	"hotkeyRecording": "Appuyez sur les touches...",
 	"hotkeyClickToRecord": "Cliquer pour enregistrer",
 	"openApp": "Ouvrir l'application",
+	"hideWidget": "Hide widget",
+	"showWidget": "Show widget",
 	"pasteVideoLink": "Coller le lien de la vidéo",
 	"quit": "Quitter",
 	"errorDetails": "Détails de l'erreur",

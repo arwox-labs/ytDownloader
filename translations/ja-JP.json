@@ -109,6 +109,8 @@
 	"hotkeyRecording": "キーを押してください...",
 	"hotkeyClickToRecord": "クリックして記録",
 	"openApp": "アプリを開く",
+	"hideWidget": "Hide widget",
+	"showWidget": "Show widget",
 	"pasteVideoLink": "ビデオリンクを貼り付け",
 	"quit": "終了",
 	"errorDetails": "エラーの詳細",

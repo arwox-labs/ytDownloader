@@ -109,6 +109,8 @@
 	"hotkeyRecording": "Tuşlara basın...",
 	"hotkeyClickToRecord": "Kaydetmek için tıklayın",
 	"openApp": "Uygulamayı aç",
+	"hideWidget": "Hide widget",
+	"showWidget": "Show widget",
 	"pasteVideoLink": "Video bağlantısını yapıştırın",
 	"quit": "Çıkış",
 	"errorDetails": "Hata Ayrıntıları",

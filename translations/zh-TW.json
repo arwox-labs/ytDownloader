@@ -109,6 +109,8 @@
 	"hotkeyRecording": "按下按鍵...",
 	"hotkeyClickToRecord": "點擊以錄製",
 	"openApp": "開啟應用程式",
+	"hideWidget": "Hide widget",
+	"showWidget": "Show widget",
 	"pasteVideoLink": "貼上影片連結",
 	"quit": "離開",
 	"errorDetails": "錯誤詳細資訊",
