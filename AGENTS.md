@@ -90,6 +90,7 @@ Desktop audio and video downloader GUI powered by Electron, yt-dlp, and FFmpeg.
 - Задача не сдаётся, если проверка не запускалась, диф больше задачи или затронуты чужие файлы.
 
 Контракт работы агентов: [docs/agents/AGENT-CONTRACT.md](docs/agents/AGENT-CONTRACT.md).
+Run states dev and prod, critical failures and release admission: [docs/architecture/release-states.md](docs/architecture/release-states.md).
 Тесты запускайте через `PLAYWRIGHT_HTML_OUTPUT_DIR=/tmp/pw xvfb-run -a npx playwright test --workers=1`.
 Прямой пуш в `main` запрещён.
 
