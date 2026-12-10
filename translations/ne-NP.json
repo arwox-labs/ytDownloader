@@ -332,6 +332,8 @@
 	"completed": "Completed",
 	"logs": "लगहरू",
 	"sendLogs": "लगहरू पठाउनुहोस्",
+	"logsAlreadySent": "Logs already sent. No need to send them again.",
+	"logsEmpty": "Not enough data yet. Nothing to send.",
 	"sendLogsHint": "लगमा त्रुटिहरू छन्। ती विकासकर्तालाई पठाउनुहोस्।",
 	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "लग स्तर",

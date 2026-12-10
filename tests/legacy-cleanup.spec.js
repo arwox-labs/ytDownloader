@@ -54,8 +54,8 @@ test('generates per-target recycle-bin deletion and success logging', () => {
 	expect(script).toContain('cleanup dir-ok');
 	expect(script).toContain('cleanup dir-failed');
 	expect(script).toContain('C:\\Temp\\cleanup.log');
-	expect(script.match(/try \{/g)).toHaveLength(4);
-	expect(script).toContain("Add-Content -LiteralPath 'C:\\Temp\\cleanup.log' -Value 'cleanup ok'");
+	expect(script.match(/try \{/g)).toHaveLength(10);
+	expect(script).toContain("try { Add-Content -LiteralPath 'C:\\Temp\\cleanup.log' -Value 'cleanup ok' -ErrorAction Stop } catch {}");
 });
 
 test('generates one shortcut fallback per shortcut', () => {

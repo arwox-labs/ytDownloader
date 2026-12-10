@@ -25,11 +25,12 @@ const { collectLegacyTargets, powerShellCleanup } = require("./src/legacy-cleanu
 const queueStore = require("./src/queue-store");
 const { classifyIncident } = require("./src/incident-rules");
 const { canShowWidget, trayShowAction, afterSettingsChange } = require("./src/widget-visibility");
+const { LOG_FILES, EVENTS_LIMIT, BUNDLE_MAX_BYTES, logsDir, fingerprint: fingerprintOf, isDuplicate, isEmptyBundle } = require("./src/log-bundle");
 const { platform, homedir } = require("os");
 const { spawn, execFileSync } = require("node:child_process");
 const https = require("node:https");
 
-const LOG_ARCHIVE_MAX_BYTES = 1024 * 1024;
+let lastSent = { fingerprint: "", id: "" };
 const realExecutable = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 
 function crc32(buffer) {
@@ -88,38 +89,29 @@ function makeStoredZip(files) {
 }
 
 async function buildLogArchive() {
-	const logDir = path.join(app.getPath("userData"), "logs");
-	let files = [];
-	try {
-		files = (await fs.readdir(logDir)).filter((name) => /^events-.*\.jsonl$/.test(name)).sort().reverse();
-	} catch (_) {}
-	let remaining = 512 * 1024;
-	const chunks = [];
-	for (const name of files) {
-		if (remaining <= 0) break;
+	const logDir = LOG_DIR;
+	let remaining = EVENTS_LIMIT;
+	const eventChunks = new Map();
+	for (const name of ["events-1.jsonl", "events-2.jsonl"]) {
 		try {
 			const content = await fs.readFile(path.join(logDir, name));
 			const tail = content.subarray(Math.max(0, content.length - remaining));
-			chunks.unshift(tail);
+			eventChunks.set(name, tail);
 			remaining -= tail.length;
 		} catch (_) {}
 	}
-	const events = Buffer.concat(chunks).toString("utf8");
-	const archiveFiles = [
-		{ name: "main.log", filePath: path.join(app.getPath("userData"), "main.log"), limit: 512 * 1024 },
-		{ name: "clipboard.log", filePath: path.join(app.getPath("userData"), "clipboard.log"), limit: 256 * 1024 },
-		{ name: "ytdlp.log", filePath: path.join(app.getPath("downloads"), "ytdlp.log"), limit: 256 * 1024 },
-	];
-	const journalEntries = [];
-	for (const file of archiveFiles) {
+	const events = Buffer.concat([eventChunks.get("events-2.jsonl"), eventChunks.get("events-1.jsonl")].filter(Boolean)).toString("utf8");
+	const journals = [];
+	for (const { name, limit } of LOG_FILES) {
 		try {
-			const content = await fs.readFile(file.filePath);
-			journalEntries.push({ name: file.name, data: content.subarray(Math.max(0, content.length - file.limit)) });
+			const content = await fs.readFile(path.join(LOG_DIR, name));
+			journals.push({ name, data: content.subarray(Math.max(0, content.length - limit)) });
 		} catch (_) {}
 	}
+	const fingerprint = fingerprintOf({ journals, events });
 	const eventLines = events.split(/\r?\n/).filter(Boolean);
 	const reportId = crypto.randomUUID();
-	const names = ["manifest.json", "events.jsonl", ...journalEntries.map((entry) => entry.name)];
+	const names = ["manifest.json", "events.jsonl", ...journals.map((entry) => entry.name)];
 	const manifest = {
 		appVersion: app.getVersion(),
 		platform: process.platform,
@@ -132,17 +124,25 @@ async function buildLogArchive() {
 	const archive = makeStoredZip([
 		{ name: "manifest.json", data: Buffer.from(JSON.stringify(manifest, null, 2)) },
 		{ name: "events.jsonl", data: Buffer.from(events) },
-		...journalEntries,
+		...journals,
 	]);
 	archive.reportId = reportId;
-	return archive;
+	return { archive, fingerprint, events, journals };
 }
 
-async function sendLogArchive() {
+async function sendLogArchive({ trigger = "auto" } = {}) {
 	try {
-		const archive = await buildLogArchive();
+		const { archive, fingerprint, events, journals } = await buildLogArchive();
 		const id = archive.reportId;
-		if (archive.length > LOG_ARCHIVE_MAX_BYTES) return { ok: false, error: "archive too large" };
+		if (isEmptyBundle({ events, journals })) {
+			writeMainLog("logs:send state=empty");
+			return { ok: false, error: "empty" };
+		}
+		if (isDuplicate({ previous: lastSent.fingerprint, current: fingerprint })) {
+			writeMainLog("logs:send state=duplicate");
+			return { ok: true, duplicate: true, id: lastSent.id };
+		}
+		if (archive.length > BUNDLE_MAX_BYTES) return { ok: false, error: "archive too large" };
 		const url = appState.config.logUploadUrl || "https://logs.b244.ru/upload";
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			let response;
@@ -156,7 +156,8 @@ async function sendLogArchive() {
 				appendEventLog({ component: "logs", level: "info", op: "upload", code: response.status, attempt });
 				if (response.ok) {
 					const body = await response.json();
-					return { ok: true, id: body?.id || "" };
+					lastSent = { fingerprint, id: body?.id || "" };
+					return { ok: true, id: lastSent.id };
 				}
 				if (response.status < 500 && response.status !== 429) return { ok: false, error: `upload rejected (${response.status})` };
 			} catch (error) {
@@ -190,7 +191,7 @@ async function applyInPlaceUpdate({ target, sourcePath, expectedSize }, event) {
 		writeMainLog("update:inplace state=staged");
 		const script = path.join(app.getPath("temp"), `ytdownloader-update-${Date.now()}.ps1`);
 		const backup = `${target}.old-${Date.now()}`;
-		writeFileSync(script, buildHelperScript({ target, staged, backup, size: Number(expectedSize) > 0 ? Number(expectedSize) : stagedBytes.length, logPath: path.join(path.dirname(target), "ytdownloader-update.log"), waitPid: process.ppid, timeoutSec: 60 }), "utf8");
+		writeFileSync(script, buildHelperScript({ target, staged, backup, size: Number(expectedSize) > 0 ? Number(expectedSize) : stagedBytes.length, logPath: path.join(LOG_DIR, "update.log"), waitPid: process.ppid, timeoutSec: 60 }), "utf8");
 		event?.sender.send("update:state", { state: "installing" });
 		const helper = spawn("cmd.exe", ["/c", "start", "", "/b", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
 		helper.unref();
@@ -262,12 +263,13 @@ if (isTestEnv) {
 }
 
 const USER_DATA_PATH = app.getPath("userData");
+const LOG_DIR = logsDir(USER_DATA_PATH);
+mkdirSync(LOG_DIR, { recursive: true });
 let resolvedFfmpegDir = "";
 let resolvedFfmpegExe = "";
 let resolvedFfprobeExe = "";
 let resolvedFfmpegVersion = "";
-let LOG_FILE_PATH = path.join(USER_DATA_PATH, "main.log");
-let logPathFallbackAttempted = false;
+const LOG_FILE_PATH = path.join(LOG_DIR, "app.log");
 const BOOT_TIME = Date.now();
 const mainEvents = [];
 
@@ -289,13 +291,13 @@ function appendEventLog({ component, level = "info", code = "", op = "", attempt
 			platform: process.platform,
 		};
 		const line = JSON.stringify(entry) + "\n";
-		const logDir = path.join(app.getPath("userData"), "logs");
+		const logDir = LOG_DIR;
 		const currentPath = path.join(logDir, "events-1.jsonl");
 		mkdirSync(logDir, { recursive: true });
 		if (existsSync(currentPath)) {
 			const stats = statSync(currentPath);
 			const lineCount = readFileSync(currentPath, "utf8").split("\n").filter(Boolean).length;
-			if (stats.size + Buffer.byteLength(line) > 256 * 1024 || lineCount + 1 > 1000) {
+			if (stats.size + Buffer.byteLength(line) > EVENTS_LIMIT || lineCount + 1 > 1000) {
 				const previousPath = path.join(logDir, "events-2.jsonl");
 				if (existsSync(previousPath)) unlinkSync(previousPath);
 				renameSync(currentPath, previousPath);
@@ -313,15 +315,8 @@ function appendEventLog({ component, level = "info", code = "", op = "", attempt
 function writeMainLog(line) {
 	try {
 		appendFileSync(LOG_FILE_PATH, new Date().toISOString() + " " + line + "\n");
-	} catch (_) {
-		if (logPathFallbackAttempted) return;
-		logPathFallbackAttempted = true;
-		LOG_FILE_PATH = path.join(path.dirname(process.execPath), "main.log");
-		try {
-			appendFileSync(LOG_FILE_PATH, new Date().toISOString() + " " + line + "\n");
-		} catch (_) {
-			// Startup logging must not interrupt the app.
-		}
+	} catch (error) {
+		console.error("log sink unavailable:", error.message);
 	}
 }
 
@@ -337,7 +332,7 @@ async function cleanupLegacyInstall() {
 		});
 		if (dir || shortcuts.length) {
 			const script = path.join(app.getPath("temp"), `ytdownloader-cleanup-${Date.now()}.ps1`);
-			writeFileSync(script, powerShellCleanup({ dir, shortcuts, logPath: path.join(app.getPath("userData"), "cleanup.log") }), "utf8");
+			writeFileSync(script, powerShellCleanup({ dir, shortcuts, logPath: path.join(LOG_DIR, "cleanup.log") }), "utf8");
 			const helper = spawn("cmd.exe", ["/c", "start", "", "/b", "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { detached: true, windowsHide: true, stdio: "ignore" });
 			helper.unref();
 			writeMainLog(`cleanup state=start dir=${dir || "none"} links=${shortcuts.length}`);
@@ -654,7 +649,8 @@ function recordIncident({ component, op = "", code = "" }) {
 		appState.lastAutoSend = Date.now();
 		setImmediate(async () => {
 			try {
-				const result = await sendLogArchive();
+				const result = await sendLogArchive({ trigger: "auto" });
+				if (result?.duplicate) return;
 				writeMainLog("logs-auto-send: " + (result?.ok ? "ok" : "error") + " " + (result?.code || (result?.ok ? "200" : "unknown")));
 			} catch (_) {
 				writeMainLog("logs-auto-send: error unknown");
@@ -690,7 +686,7 @@ const clipboardSummary = { ticks: 0, changes: 0, added: 0, skipped: 0 };
 
 function appendClipboardLog(text) {
 	try {
-		appendFileSync(path.join(app.getPath("userData"), "clipboard.log"), `${new Date().toISOString()} ${text}\n`);
+		appendFileSync(path.join(LOG_DIR, "clipboard.log"), `${new Date().toISOString()} ${text}\n`);
 	} catch {
 		// Clipboard logging must not interrupt the app.
 	}
@@ -1689,7 +1685,7 @@ function registerIpcHandlers() {
 			writeMainLog("info: action: logs:send error invalid sender");
 			return { ok: false, error: "invalid sender" };
 		}
-		const result = await sendLogArchive();
+		const result = await sendLogArchive({ trigger: "button" });
 		writeMainLog(result.ok ? `info: action: logs:send ok id=${result.id || ""}` : `info: action: logs:send error ${result.error}`);
 		return result;
 	});
@@ -1703,6 +1699,18 @@ function registerIpcHandlers() {
 		if (!fromMain(event)) return;
 		const classification = classifyIncident({ code: payload?.code, isCancelled: appState.isCancelled === true, isQuitting: appState.isQuitting === true });
 		if (classification.incident === true) recordIncident({ component: "ytdlp", code: payload?.code, op: payload?.op });
+	});
+	ipcMain.on("logs:line", (event, payload) => {
+		if (!fromMain(event)) return;
+		const text = typeof payload?.text === "string" ? payload.text.slice(0, 4000) : "";
+		if (!text) return;
+		try {
+			const target = path.join(LOG_DIR, "ytdlp.log");
+			if (existsSync(target) && statSync(target).size > 262144) renameSync(target, path.join(LOG_DIR, "ytdlp.old.log"));
+			appendFileSync(target, `${new Date().toISOString()} ${text}\n`);
+		} catch (error) {
+			console.error("ytdlp log sink:", error.message);
+		}
 	});
 	ipcMain.handle("get-main-logs", () => mainLogs);
 	ipcMain.on("append-event-log", (_event, payload) => {

@@ -332,6 +332,8 @@
 	"completed": "Terminé",
 	"logs": "Journaux",
 	"sendLogs": "Envoyer les journaux",
+	"logsAlreadySent": "Logs already sent. No need to send them again.",
+	"logsEmpty": "Not enough data yet. Nothing to send.",
 	"sendLogsHint": "Le journal contient des erreurs. Envoyez-les au développeur.",
 	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Niveau de journalisation",

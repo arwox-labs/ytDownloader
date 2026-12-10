@@ -332,6 +332,8 @@
 	"completed": "Completed",
 	"logs": "Günlükler",
 	"sendLogs": "Günlükleri gönder",
+	"logsAlreadySent": "Logs already sent. No need to send them again.",
+	"logsEmpty": "Not enough data yet. Nothing to send.",
 	"sendLogsHint": "Günlükte hatalar var. Bunları geliştiriciye gönderin.",
 	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "Günlük düzeyi",

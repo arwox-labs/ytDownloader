@@ -1,6 +1,7 @@
 export const MAX_LOGS = 500;
 export const logBuffer = [];
 let currentLogMode = "simple";
+let sending = false;
 const mainEventKeys = new Set();
 const mainEventKeyQueue = [];
 
@@ -217,7 +218,7 @@ export function updateLogsUI() {
 
 	if (visibleEntries.length === 0) {
 		const emptyText = typeof window !== "undefined" && window.i18n?.__ ? window.i18n.__("noLogsYet") : "No logs recorded yet.";
-		consoleEl.innerHTML = `<div class="logs-empty" id="logsEmptyState" data-translate="noLogsYet">${escapeHtml(emptyText)}</div>`;
+		consoleEl.innerHTML = `<div class="logs-empty" data-translate="noLogsYet">${escapeHtml(emptyText)}</div>`;
 		return;
 	}
 
@@ -245,7 +246,7 @@ export function appendLogEntryToUI(entry) {
 	const consoleEl = document.getElementById("logsConsole");
 	if (!consoleEl) return;
 
-	const empty = document.getElementById("logsEmptyState");
+	const empty = consoleEl.querySelector(".logs-empty");
 	if (empty) empty.remove();
 
 	const row = document.createElement("div");
@@ -355,9 +356,16 @@ if (typeof window !== "undefined") {
 			ipc.invoke("incident:get").then((state) => setIncidentRed(state?.red === true)).catch(() => {});
 			ipc.on("incident:state", (_event, state) => setIncidentRed(state?.red === true));
 			sendLogsBtn.addEventListener("click", async () => {
+				if (sending) return;
+				sending = true;
+				sendLogsBtn.disabled = true;
 				try {
 					const result = await ipc.invoke("logs:send");
-					if (result?.ok) {
+					if (result?.duplicate === true) {
+						showToast(window.i18n?.__ ? window.i18n.__("logsAlreadySent") : "Logs already sent. No need to send them again.");
+					} else if (result?.error === "empty") {
+						showToast(window.i18n?.__ ? window.i18n.__("logsEmpty") : "Not enough data yet. Nothing to send.");
+					} else if (result?.ok) {
 						await ipc.invoke("incident:clear");
 						setIncidentRed(false);
 						showToast(`Logs sent, id: ${result.id}`);
@@ -366,6 +374,9 @@ if (typeof window !== "undefined") {
 					}
 				} catch (error) {
 					showToast(error?.message || String(error));
+				} finally {
+					sending = false;
+					sendLogsBtn.disabled = false;
 				}
 			});
 		}

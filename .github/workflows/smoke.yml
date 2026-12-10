@@ -77,7 +77,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
           $target = Join-Path $targetDir 'YTDownloader.exe'
           $payload = Join-Path $env:RUNNER_TEMP 'vB.exe'
-          $log = Join-Path $targetDir 'ytdownloader-update.log'
+          $log = Join-Path $env:APPDATA 'ytdownloader\logs\update.log'
           Copy-Item 'rel-a\A.exe' $target -Force
           Copy-Item 'rel-b\B.exe' $payload -Force
           $hashA = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
@@ -110,6 +110,8 @@ jobs:
           Get-ChildItem $env:TEMP -Filter 'ytdownloader*' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 20 FullName | ForEach-Object { Write-Host $_.FullName }
           if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hashB) { throw "Updated target hash mismatch. Log: $logText" }
           if ($logText -notmatch 'replace ok') { throw 'Update log has no replace ok' }
+          if (Get-ChildItem -LiteralPath $targetDir -Filter '*.log' -File) { throw 'A log file appeared next to the executable' }
+          if (-not (Test-Path (Join-Path $env:APPDATA 'ytdownloader\logs\update.log'))) { throw 'update.log missing from the logs directory' }
           if ($shell.NameSpace(10).Items().Count -ne ($before + 1)) { throw 'Recycle Bin count did not increase by 1' }
           if (Get-ChildItem -LiteralPath $targetDir -Filter '*.new' -File) { throw 'Staged .new file remains' }
           if (Get-ChildItem -LiteralPath $targetDir -Filter '*.old-*' -File) { throw 'Backup .old-* file remains' }
@@ -118,7 +120,7 @@ jobs:
           $legacyLnk = "$env:USERPROFILE\Desktop\YTDownloader.lnk"
           $waitUntil = (Get-Date).AddSeconds(60)
           while ((Get-Date) -lt $waitUntil -and ((Test-Path $legacyDir) -or (Test-Path $legacyLnk))) { Start-Sleep -Milliseconds 500 }
-          Write-Host 'CLEANUP_LOG:'; $cleanupLog = Join-Path $env:APPDATA 'ytdownloader\cleanup.log'; if (Test-Path $cleanupLog) { Get-Content -LiteralPath $cleanupLog -Tail 10 }
+          Write-Host 'CLEANUP_LOG:'; $cleanupLog = Join-Path $env:APPDATA 'ytdownloader\logs\cleanup.log'; if (Test-Path $cleanupLog) { Get-Content -LiteralPath $cleanupLog -Tail 10 }
           if (Test-Path $legacyDir) { throw "Legacy install directory remains: $(Get-ChildItem -LiteralPath $legacyDir -Force | ForEach-Object { $_.Name })" }
           if (Test-Path $legacyLnk) { throw 'Legacy desktop shortcut remains' }
           if ((Get-ChildItem -LiteralPath $desktop -Force).Count -ne $desktopBefore) { throw 'Desktop item count changed' }
@@ -171,7 +173,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
           $target = Join-Path $targetDir 'YTDownloader.exe'
           Copy-Item 'rel-old\old.exe' $target -Force
-          $log = Join-Path $targetDir 'ytdownloader-update.log'
+          $log = Join-Path $env:APPDATA 'ytdownloader\logs\update.log'
           $latestTag = (Invoke-RestMethod 'https://api.github.com/repos/arwox-labs/ytDownloader/releases/latest' -Headers @{ 'User-Agent' = 'ytDownloader-ci' }).tag_name
           $latest = Invoke-RestMethod "https://github.com/arwox-labs/ytDownloader/releases/download/$latestTag/latest.json"
           $env:YTDOWNLOADER_TEST = '1'
@@ -191,6 +193,8 @@ jobs:
           $size = (Get-Item -LiteralPath $target).Length
           Write-Host "TARGET_SIZE=$size EXPECTED=$($latest.size)"
           if ($size -ne [int64]$latest.size) { throw "Size mismatch: $size vs $($latest.size)" }
+          if (Get-ChildItem -LiteralPath $targetDir -Filter '*.log' -File) { throw 'A log file appeared next to the executable' }
+          if (-not (Test-Path (Join-Path $env:APPDATA 'ytdownloader\logs\update.log'))) { throw 'update.log missing from the logs directory' }
           Get-Process -Name 'YTDownloader' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
           Start-Sleep -Seconds 2
           $report = Join-Path $env:RUNNER_TEMP 'real.json'
