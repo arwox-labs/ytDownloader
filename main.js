@@ -24,6 +24,7 @@ const { fetchLatestJson, verifyAsset, sha256Hex, buildHelperScript, recoverPlan 
 const { collectLegacyTargets, powerShellCleanup } = require("./src/legacy-cleanup");
 const queueStore = require("./src/queue-store");
 const { classifyIncident } = require("./src/incident-rules");
+const { canShowWidget, trayShowAction, afterSettingsChange } = require("./src/widget-visibility");
 const { platform, homedir } = require("os");
 const { spawn, execFileSync } = require("node:child_process");
 const https = require("node:https");
@@ -550,6 +551,7 @@ const appState = {
 	floatingDropReady: false,
 	floatingDropWindowReady: false,
 	floatingDropCount: 0,
+	floatingDropHidden: false,
 	sessionAdded: 0,
 	floatingDropQueue: null,
 	floatingDropProgress: null,
@@ -1017,6 +1019,26 @@ function suspendFloatingDrop() {
 	appState.floatingDropWindow?.hide();
 }
 
+function hideFloatingDropWidget() {
+	const win = appState.floatingDropWindow;
+	if (!win || appState.floatingDropHidden) return false;
+	appState.floatingDropHidden = true;
+	win.hide();
+	writeMainLog("floating-drop state=hidden");
+	return true;
+}
+function showFloatingDropWidget() {
+	const action = trayShowAction({ enabled: getFloatingDropSettings().enabled });
+	if (!action.allowed) {
+		writeMainLog("floating-drop state=show-rejected reason=disabled");
+		return false;
+	}
+	appState.floatingDropHidden = action.hidden;
+	writeMainLog("floating-drop state=shown");
+	updateFloatingDropWindow();
+	return true;
+}
+
 function syncFloatingDropWindow() {
 	const { floatingDropWindow: win, floatingDropCount: count } = appState;
 	if (!win || !appState.floatingDropWindowReady) return;
@@ -1039,6 +1061,7 @@ function syncFloatingDropWindow() {
 }
 
 function showFloatingDropWindow(win) {
+	if (!canShowWidget({ enabled: getFloatingDropSettings().enabled, ready: appState.floatingDropWindowReady, quitting: appState.isQuitting, hidden: appState.floatingDropHidden })) return;
 	if (isTestEnv || win.isVisible() || !appState.floatingDropWindowReady) return;
 	win.showInactive();
 	// Some Linux compositors do not support showing an inactive window.
@@ -1303,6 +1326,7 @@ function registerFloatingDropIpc() {
 		};
 		if (!saveConfiguration(config)) throw new Error("Could not save floating drop settings");
 		appState.config = config;
+		appState.floatingDropHidden = afterSettingsChange({ hidden: appState.floatingDropHidden, enabled: settings.enabled });
 		if (settings.enabled === false) pauseClipboardWatcher();
 		else resumeClipboardWatcher();
 		updateFloatingDropWindow();
@@ -1364,7 +1388,10 @@ function registerFloatingDropIpc() {
 	});
 	ipcMain.on("floating-drop:menu", (event) => {
 		if (!fromOverlay(event)) return;
-		Menu.buildFromTemplate([{ label: "Exit", click: () => app.quit() }]).popup({ window: appState.floatingDropWindow });
+		Menu.buildFromTemplate([
+			{ label: i18n("hideWidget"), click: () => hideFloatingDropWidget() },
+			{ label: "Exit", click: () => app.quit() },
+		]).popup({ window: appState.floatingDropWindow });
 	});
 	ipcMain.on("floating-drop:count", (event, count) => {
 		if (!fromMain(event) || !Number.isSafeInteger(count) || count < 0) return;
@@ -1508,6 +1535,10 @@ function createTray() {
 				appState.mainWindow?.show();
 				if (app.dock) app.dock.show();
 			},
+		},
+		{
+			label: i18n("showWidget"),
+			click: () => showFloatingDropWidget(),
 		},
 		{
 			label: i18n("pasteVideoLink"),

@@ -109,6 +109,8 @@
 	"hotkeyRecording": "Нажмите клавиши...",
 	"hotkeyClickToRecord": "Нажмите для записи",
 	"openApp": "Открыть приложение",
+	"hideWidget": "Скрыть виджет",
+	"showWidget": "Показать виджет",
 	"pasteVideoLink": "Вставить ссылку на видео",
 	"quit": "Закрыть",
 	"errorDetails": "Подробности ошибки",
