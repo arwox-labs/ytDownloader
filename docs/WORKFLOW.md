@@ -20,7 +20,7 @@
 ## Release
 - Build with `npm run refresh`.
 - The output is `release/YTDownloader_Portable.exe`.
-- Publish releases manually for now.
+- A tag push publishes the release through `.github/workflows/release.yml`.
 
 ## Branches and merge
 - Follow [docs/BRANCHES.md](BRANCHES.md).
