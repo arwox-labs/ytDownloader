@@ -33,15 +33,15 @@ function powerShellCleanup({ dir, shortcuts, logPath } = {}) {
 	const quote = value => String(value).replace(/'/g, "''");
 	const lines = [];
 	for (const shortcut of Array.isArray(shortcuts) ? shortcuts : []) {
-		lines.push(`try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('${quote(shortcut)}', [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) } catch { Add-Content -LiteralPath '${quote(logPath)}' -Value ('cleanup warn=' + $_.Exception.Message) }`);
+		lines.push(`try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('${quote(shortcut)}', [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) } catch { try { Add-Content -LiteralPath '${quote(logPath)}' -Value ('cleanup warn=' + $_.Exception.Message) -ErrorAction Stop } catch {} }`);
 		lines.push(`if (Test-Path -LiteralPath '${quote(shortcut)}') { Remove-Item -LiteralPath '${quote(shortcut)}' -Force -ErrorAction SilentlyContinue }`);
 	}
 	if (dir) {
 		lines.push(`try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('${quote(dir)}', [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin, [Microsoft.VisualBasic.FileIO.UICancelOption]::ThrowException) } catch { }`);
-		lines.push(`if (Test-Path -LiteralPath '${quote(dir)}') { try { Remove-Item -LiteralPath '${quote(dir)}' -Recurse -Force -ErrorAction Stop } catch { Add-Content -LiteralPath '${quote(logPath)}' -Value ('cleanup error=' + $_.Exception.Message) } }`);
-		lines.push(`if (-not (Test-Path -LiteralPath '${quote(dir)}')) { Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup dir-ok' } else { Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup dir-failed' }`);
+		lines.push(`if (Test-Path -LiteralPath '${quote(dir)}') { try { Remove-Item -LiteralPath '${quote(dir)}' -Recurse -Force -ErrorAction Stop } catch { try { Add-Content -LiteralPath '${quote(logPath)}' -Value ('cleanup error=' + $_.Exception.Message) -ErrorAction Stop } catch {} } }`);
+		lines.push(`if (-not (Test-Path -LiteralPath '${quote(dir)}')) { try { Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup dir-ok' -ErrorAction Stop } catch {} } else { try { Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup dir-failed' -ErrorAction Stop } catch {} }`);
 	}
-	lines.push(`Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup ok'`);
+	lines.push(`try { Add-Content -LiteralPath '${quote(logPath)}' -Value 'cleanup ok' -ErrorAction Stop } catch {}`);
 	lines.push('Remove-Item -Path $MyInvocation.MyCommand.Path -Force');
 	return lines.join('\n');
 }

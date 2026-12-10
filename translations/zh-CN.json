@@ -332,6 +332,8 @@
 	"completed": "已完成",
 	"logs": "日志",
 	"sendLogs": "发送日志",
+	"logsAlreadySent": "Logs already sent. No need to send them again.",
+	"logsEmpty": "Not enough data yet. Nothing to send.",
 	"sendLogsHint": "日志中有错误。请将其发送给开发者。",
 	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "日志级别",

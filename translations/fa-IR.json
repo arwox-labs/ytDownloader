@@ -332,6 +332,8 @@
 	"completed": "Completed",
 	"logs": "گزارش‌ها",
 	"sendLogs": "ارسال گزارش‌ها",
+	"logsAlreadySent": "Logs already sent. No need to send them again.",
+	"logsEmpty": "Not enough data yet. Nothing to send.",
 	"sendLogsHint": "در گزارش خطاهایی وجود دارد. آن‌ها را برای توسعه‌دهنده بفرستید.",
 	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "سطح گزارش",

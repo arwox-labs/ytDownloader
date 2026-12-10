@@ -332,6 +332,8 @@
 	"completed": "已完成",
 	"logs": "記錄",
 	"sendLogs": "傳送記錄",
+	"logsAlreadySent": "Logs already sent. No need to send them again.",
+	"logsEmpty": "Not enough data yet. Nothing to send.",
 	"sendLogsHint": "記錄中有錯誤。請將其傳送給開發者。",
 	"autoSendLogs": "Send logs automatically when an error occurs",
 	"logModeLabel": "記錄層級",
