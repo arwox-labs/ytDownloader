@@ -109,6 +109,8 @@
 	"hotkeyRecording": "按下按键...",
 	"hotkeyClickToRecord": "点击以录制",
 	"openApp": "打开应用程序",
+	"hideWidget": "Hide widget",
+	"showWidget": "Show widget",
 	"pasteVideoLink": "粘贴视频链接",
 	"quit": "退出",
 	"errorDetails": "错误详细信息",

@@ -109,6 +109,8 @@
 	"hotkeyRecording": "Nyomja le a billentyűket...",
 	"hotkeyClickToRecord": "Kattintson a rögzítéshez",
 	"openApp": "Alkalmazás megnyitása",
+	"hideWidget": "Hide widget",
+	"showWidget": "Show widget",
 	"pasteVideoLink": "Videó link beillesztése",
 	"quit": "Kilépés",
 	"errorDetails": "Hiba részletei",
