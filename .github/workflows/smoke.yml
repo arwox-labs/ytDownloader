@@ -28,6 +28,13 @@ jobs:
           $html = Get-Content $appHtml -Raw
           if ($html -match 'ytdn\.netlify\.app') { throw 'Packaged app still links the upstream site' }
           if ($html -notmatch 'arwox-labs/ytDownloader') { throw 'Packaged app does not link this repository' }
+          $unpackedApp = Join-Path $PWD 'release\win-unpacked\resources\app'
+          $unpackedMain = Join-Path $unpackedApp 'main.js'
+          if (-not (Test-Path $unpackedMain)) { throw "Packaged main.js not found: $unpackedMain" }
+          $mainText = Get-Content -LiteralPath $unpackedMain -Raw
+          if ($mainText -notmatch 'hideWidget') { throw 'Packaged app has no hideWidget menu item' }
+          if ($mainText -notmatch 'showWidget') { throw 'Packaged app has no showWidget menu item' }
+          if (-not (Test-Path (Join-Path $unpackedApp 'src\widget-visibility.js'))) { throw 'widget-visibility.js missing from the package' }
           $report = Join-Path $env:RUNNER_TEMP 'smoke.json'
           $p = Start-Process -FilePath $installed.FullName -ArgumentList '--smoke',"--smoke-file=$report" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installed smoke exit $($p.ExitCode)" }
