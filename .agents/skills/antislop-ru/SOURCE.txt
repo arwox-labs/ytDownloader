@@ -1,0 +1,4 @@
+﻿source: https://github.com/makanaliev/antislop-ru
+revision: 3f6c952ad5644e5b545c9a27afeae3c73f2decd9
+license: MIT
+checked: 2026-12-25

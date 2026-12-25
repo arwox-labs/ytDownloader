@@ -3,6 +3,12 @@
 
 Desktop audio and video downloader GUI powered by Electron, yt-dlp, and FFmpeg.
 
+## Anti-slop (local)
+
+- Before delivering release notes, documentation, UI strings or instruction edits, run detect with `no-ai-slop` and `humanizer` (English) or `no-ai-slop` and `antislop-ru` (Russian); a check receipt is required: file or sha, language, skill and revision, number of findings, fixes and justified exceptions.
+- Before delivering code changes, review changed files with `antislop-code` (comments) and `ai-slop-cleaner` (duplicates, dead code, redundant wrappers).
+- Rules and skill list: `docs/agent-rules/ANTI-SLOP.md`.
+
 ## Tech Stack & Architecture
 
 - **Electron**: Multi-process architecture separating Main, Preload, and Renderer.
