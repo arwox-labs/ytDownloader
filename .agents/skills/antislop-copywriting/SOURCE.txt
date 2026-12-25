@@ -1,0 +1,4 @@
+﻿source: https://github.com/miqdadbadjuber/anti-slop
+revision: 98bad5634f84b5f3f3bcc6fefaca6aa318982e51
+license: MIT
+checked: 2026-12-25
